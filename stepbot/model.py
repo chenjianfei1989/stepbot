@@ -1,17 +1,16 @@
 """通过兼容 Chat Completions 的接口请求模型回复。"""
 
 import json
-import os
 from http.client import HTTPException
-from pathlib import Path
 from typing import Literal, TypedDict
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
+from .config import ConfigError, read_settings
+
 REQUEST_TIMEOUT = 30
 CONFIG_NAMES = ("STEPBOT_API_BASE", "STEPBOT_MODEL", "STEPBOT_API_KEY")
-ENV_FILE = Path(__file__).resolve().parent.parent / ".env"
 
 
 class ChatMessage(TypedDict):
@@ -25,27 +24,6 @@ class ModelError(Exception):
     """模型配置或请求失败时可显示给用户的错误。"""
 
 
-def _read_local_config() -> dict[str, str]:
-    """读取项目 .env 中的模型配置项。"""
-    try:
-        lines = ENV_FILE.read_text(encoding="utf-8-sig").splitlines()
-    except FileNotFoundError:
-        return {}
-    except (OSError, UnicodeError):
-        raise ModelError("无法读取项目根目录的 .env，请检查文件权限和 UTF-8 编码。") from None
-
-    config = {}
-    for line in lines:
-        name, separator, value = line.partition("=")
-        name = name.strip()
-        if separator and name in CONFIG_NAMES:
-            value = value.strip()
-            if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
-                value = value[1:-1]
-            config[name] = value
-    return config
-
-
 class ModelClient:
     """负责模型请求和纯文本回复的解析。"""
 
@@ -57,13 +35,11 @@ class ModelClient:
     @classmethod
     def from_env(cls) -> "ModelClient":
         """加载模型配置，进程环境变量优先于项目 .env。"""
-        local_config = (
-            _read_local_config() if any(name not in os.environ for name in CONFIG_NAMES) else {}
-        )
-        values = {
-            name: os.environ.get(name, local_config.get(name, "")).strip()
-            for name in CONFIG_NAMES
-        }
+        try:
+            settings = read_settings(dict.fromkeys(CONFIG_NAMES, ""))
+        except ConfigError as error:
+            raise ModelError(str(error)) from None
+        values = {name: value.strip() for name, value in settings.items()}
         missing = [name for name, value in values.items() if not value]
         if missing:
             raise ModelError(f"请在项目根目录的 .env 或环境变量中设置：{', '.join(missing)}。")

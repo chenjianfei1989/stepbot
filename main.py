@@ -1,16 +1,32 @@
+import argparse
+
 from stepbot.model import ChatMessage, ModelClient, ModelError
+from stepbot.session import SessionError, SessionStore
 
 
 def main() -> int:
     """运行终端对话循环。"""
+    parser = argparse.ArgumentParser(description="在终端与 StepBot 对话。")
+    parser.add_argument("--resume", metavar="会话ID", help="恢复并继续指定的本地会话")
+    args = parser.parse_args()
+
     try:
         model = ModelClient.from_env()
-    except ModelError as error:
+        sessions = SessionStore()
+        history: list[ChatMessage] = []
+        if args.resume is None:
+            session_id = sessions.create()
+            status = "当前会话"
+        else:
+            session_id = args.resume
+            history = sessions.load(session_id)
+            status = "已恢复会话"
+    except (ModelError, SessionError) as error:
         print(f"StepBot：{error}")
         return 1
 
-    history: list[ChatMessage] = []
     print("StepBot 已启动。输入 /new 开启新会话，输入 /exit 退出。")
+    print(f"StepBot：{status} ID：{session_id}")
 
     while True:
         try:
@@ -19,12 +35,14 @@ def main() -> int:
             if command == "/exit":
                 break
             if command == "/new":
+                session_id = sessions.create()
                 history.clear()
-                print("StepBot：已开启新会话。")
+                print(f"StepBot：已开启新会话，ID：{session_id}")
                 continue
             user_message: ChatMessage = {"role": "user", "content": message}
             reply = model.reply([*history, user_message])
-        except ModelError as error:
+            sessions.append_turn(session_id, len(history) // 2 + 1, message, reply)
+        except (ModelError, SessionError) as error:
             print(f"StepBot：{error}")
             continue
         except (EOFError, KeyboardInterrupt):

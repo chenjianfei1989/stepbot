@@ -2,4 +2,6 @@
 name = "stepbot"
 version = "0.1.0"
 requires-python = ">=3.11"
-dependencies = []
+dependencies = [
+    "mysql-connector-python>=26.10.0",
+]
