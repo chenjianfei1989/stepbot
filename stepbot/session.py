@@ -8,17 +8,8 @@ import mysql.connector
 from mysql.connector.abstracts import MySQLCursorAbstract
 from mysql.connector.errorcode import ER_ACCESS_DENIED_ERROR, ER_BAD_DB_ERROR, ER_DUP_ENTRY
 
-from .config import ConfigError, read_settings
+from .config import ConfigError, DB_DEFAULTS, parse_db_port, read_settings
 from .model import ChatMessage
-
-DB_DEFAULTS = {
-    "STEPBOT_DB_HOST": "127.0.0.1",
-    "STEPBOT_DB_PORT": "3306",
-    "STEPBOT_DB_NAME": "stepbot",
-    "STEPBOT_DB_USER": "",
-    "STEPBOT_DB_PASSWORD": "",
-}
-
 
 class SessionError(Exception):
     """可在终端显示的会话存储错误。"""
@@ -30,6 +21,7 @@ class SessionStore:
     def __init__(self) -> None:
         try:
             settings = read_settings(DB_DEFAULTS)
+            self._port = parse_db_port(settings["STEPBOT_DB_PORT"])
         except ConfigError as error:
             raise SessionError(str(error)) from None
 
@@ -39,13 +31,6 @@ class SessionStore:
         self._password = settings["STEPBOT_DB_PASSWORD"]
         if not self._host or not self._database or not self._user:
             raise SessionError("请检查 .env 中的 STEPBOT_DB_HOST、STEPBOT_DB_NAME 和 STEPBOT_DB_USER。")
-        try:
-            self._port = int(settings["STEPBOT_DB_PORT"])
-            if not 1 <= self._port <= 65535:
-                raise ValueError
-        except ValueError:
-            raise SessionError("STEPBOT_DB_PORT 必须是 1 到 65535 之间的端口。") from None
-
         with self._cursor() as cursor:
             cursor.execute(
                 """

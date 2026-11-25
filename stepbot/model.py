@@ -5,13 +5,11 @@ from collections.abc import Generator, Iterable, Iterator
 from http.client import HTTPException
 from typing import Literal, TypedDict
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
-from .config import ConfigError, read_settings
+from .config import ConfigError, MODEL_DEFAULTS, read_settings, validate_api_base
 
 REQUEST_TIMEOUT = 30
-CONFIG_NAMES = ("STEPBOT_API_BASE", "STEPBOT_MODEL", "STEPBOT_API_KEY")
 
 
 class ChatMessage(TypedDict):
@@ -73,7 +71,7 @@ class ModelClient:
     def from_env(cls) -> "ModelClient":
         """加载模型配置，进程环境变量优先于项目 .env。"""
         try:
-            settings = read_settings(dict.fromkeys(CONFIG_NAMES, ""))
+            settings = read_settings(MODEL_DEFAULTS)
         except ConfigError as error:
             raise ModelError(str(error)) from None
         values = {name: value.strip() for name, value in settings.items()}
@@ -83,17 +81,9 @@ class ModelClient:
 
         base_url = values["STEPBOT_API_BASE"]
         try:
-            url = urlsplit(base_url)
-            if (
-                url.scheme not in ("https", "http")
-                or not url.hostname
-                or url.username is not None
-                or url.query
-                or url.fragment
-            ):
-                raise ValueError
-        except ValueError:
-            raise ModelError("STEPBOT_API_BASE 必须是有效的 HTTP(S) API 基础地址。") from None
+            validate_api_base(base_url)
+        except ConfigError as error:
+            raise ModelError(str(error)) from None
 
         return cls(base_url, values["STEPBOT_MODEL"], values["STEPBOT_API_KEY"])
 

@@ -2,6 +2,7 @@ import argparse
 import sys
 from contextlib import closing
 
+from stepbot.config import ConfigError, configure
 from stepbot.model import ChatMessage, ModelClient, ModelError
 from stepbot.session import SessionError, SessionStore
 
@@ -52,8 +53,23 @@ def main() -> int:
     """根据命令行参数运行交互式对话或单次问答。"""
     parser = argparse.ArgumentParser(description="在终端与 StepBot 对话。")
     parser.add_argument("--resume", metavar="会话ID", help="恢复并继续指定的本地会话")
-    parser.add_argument("--once", metavar="问题", help="回答一个问题后退出，使用 - 从标准输入读取")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--once", metavar="问题", help="回答一个问题后退出，使用 - 从标准输入读取")
+    mode.add_argument("--configure", action="store_true", help="在终端创建或更新项目的 .env")
     args = parser.parse_args()
+    if args.configure:
+        if args.resume is not None:
+            parser.error("--configure 不能和 --resume 一起使用")
+        try:
+            configure()
+        except ConfigError as error:
+            print(f"StepBot：{error}", file=sys.stderr)
+            return 2
+        except (EOFError, KeyboardInterrupt):
+            print("\nStepBot：配置已取消。", file=sys.stderr)
+            return 130
+        return 0
+
     question: str | None = args.once
 
     if question is not None:
