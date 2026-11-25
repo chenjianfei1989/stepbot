@@ -1,2 +1,11 @@
+### Example user template template
+### Example user template
+
+# IntelliJ project files
+.idea
+*.iml
+out
+gen
+
 # 本地模型配置与凭据
 /.env
