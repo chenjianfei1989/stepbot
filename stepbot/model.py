@@ -1,9 +1,10 @@
-"""通过兼容 Chat Completions 的接口请求单轮模型回复。"""
+"""通过兼容 Chat Completions 的接口请求模型回复。"""
 
 import json
 import os
 from http.client import HTTPException
 from pathlib import Path
+from typing import Literal, TypedDict
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
@@ -11,6 +12,13 @@ from urllib.request import Request, urlopen
 REQUEST_TIMEOUT = 30
 CONFIG_NAMES = ("STEPBOT_API_BASE", "STEPBOT_MODEL", "STEPBOT_API_KEY")
 ENV_FILE = Path(__file__).resolve().parent.parent / ".env"
+
+
+class ChatMessage(TypedDict):
+    """对话消息的角色和文本内容。"""
+
+    role: Literal["user", "assistant"]
+    content: str
 
 
 class ModelError(Exception):
@@ -76,9 +84,9 @@ class ModelClient:
 
         return cls(base_url, values["STEPBOT_MODEL"], values["STEPBOT_API_KEY"])
 
-    def reply(self, message: str) -> str:
-        """发送当前消息并返回模型回复。"""
-        body = {"model": self._model, "messages": [{"role": "user", "content": message}]}
+    def reply(self, messages: list[ChatMessage]) -> str:
+        """发送本次会话的消息并返回模型回复。"""
+        body = {"model": self._model, "messages": messages}
         request = Request(
             self._url,
             data=json.dumps(body).encode("utf-8"),

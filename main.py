@@ -1,4 +1,4 @@
-from stepbot.model import ModelClient, ModelError
+from stepbot.model import ChatMessage, ModelClient, ModelError
 
 
 def main() -> int:
@@ -9,6 +9,7 @@ def main() -> int:
         print(f"StepBot：{error}")
         return 1
 
+    history: list[ChatMessage] = []
     print("StepBot 已启动。输入 /exit 退出。")
 
     while True:
@@ -16,7 +17,8 @@ def main() -> int:
             message = input("你：")
             if message.strip() == "/exit":
                 break
-            reply = model.reply(message)
+            user_message: ChatMessage = {"role": "user", "content": message}
+            reply = model.reply([*history, user_message])
         except ModelError as error:
             print(f"StepBot：{error}")
             continue
@@ -24,6 +26,7 @@ def main() -> int:
             print()
             break
 
+        history.extend((user_message, {"role": "assistant", "content": reply}))
         print(f"StepBot：{reply}")
 
     print("StepBot：再见！")
