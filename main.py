@@ -10,13 +10,18 @@ def main() -> int:
         return 1
 
     history: list[ChatMessage] = []
-    print("StepBot 已启动。输入 /exit 退出。")
+    print("StepBot 已启动。输入 /new 开启新会话，输入 /exit 退出。")
 
     while True:
         try:
             message = input("你：")
-            if message.strip() == "/exit":
+            command = message.strip()
+            if command == "/exit":
                 break
+            if command == "/new":
+                history.clear()
+                print("StepBot：已开启新会话。")
+                continue
             user_message: ChatMessage = {"role": "user", "content": message}
             reply = model.reply([*history, user_message])
         except ModelError as error:
