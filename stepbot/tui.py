@@ -6,7 +6,7 @@ from textual.binding import Binding
 from textual.containers import Horizontal, VerticalScroll
 from textual.widgets import Button, Static, TextArea
 
-from .chat import Conversation
+from .chat import Conversation, TurnCancelled, TurnControl
 from .model import ModelError
 from .session import SessionError
 
@@ -54,6 +54,7 @@ class ChatApp(App[None]):
     """
     BINDINGS = [
         Binding("ctrl+s", "send", "发送", priority=True),
+        Binding("escape", "stop", "停止回复", priority=True),
         Binding("ctrl+q", "close_chat", "退出", priority=True),
     ]
 
@@ -62,6 +63,7 @@ class ChatApp(App[None]):
         self._conversation = conversation
         self._profile = profile
         self._busy = False
+        self._active_turn: TurnControl | None = None
 
     def compose(self) -> ComposeResult:
         yield Static(self._session_label(), id="session", markup=False)
@@ -77,6 +79,7 @@ class ChatApp(App[None]):
         yield TextArea(id="composer", placeholder="输入消息，回车换行")
         with Horizontal(id="controls"):
             yield Button("发送 Ctrl+S", id="send", variant="primary")
+            yield Button("停止 Esc", id="stop", disabled=True)
             yield Button("新会话", id="new")
             yield Button("退出 Ctrl+Q", id="quit")
 
@@ -92,6 +95,7 @@ class ChatApp(App[None]):
         self.query_one("#activity", Static).update(text)
         for button_id in ("send", "new", "quit"):
             self.query_one(f"#{button_id}", Button).disabled = busy
+        self.query_one("#stop", Button).disabled = self._active_turn is None
 
     @on(Button.Pressed, "#send")
     async def send_button(self) -> None:
@@ -112,6 +116,8 @@ class ChatApp(App[None]):
             self.action_close_chat()
             return
 
+        turn = TurnControl()
+        self._active_turn = turn
         self._set_activity("模型正在生成回复…", busy=True)
         editor.text = ""
         editor.focus()
@@ -119,23 +125,49 @@ class ChatApp(App[None]):
         await self.query_one("#history", VerticalScroll).mount(
             Static(f"你：{message}", classes="message user", markup=False), response
         )
-        self._ask_model(message, response)
+        self._ask_model(message, response, turn)
 
     @work(thread=True)
-    def _ask_model(self, message: str, response: Static) -> None:
+    def _ask_model(self, message: str, response: Static, turn: TurnControl) -> None:
         """在工作线程接收回复，通过界面线程更新显示。"""
         parts: list[str] = []
 
         def show_chunk(part: str) -> None:
             parts.append(part)
-            self.call_from_thread(response.update, "StepBot：" + "".join(parts))
+            self.call_from_thread(self._show_chunk, turn, response, "StepBot：" + "".join(parts))
 
         try:
-            self._conversation.answer(message, show_chunk)
+            self._conversation.answer(message, show_chunk, control=turn)
+        except TurnCancelled:
+            return
         except (ModelError, SessionError) as error:
-            self.call_from_thread(self._set_activity, str(error))
+            if not turn.cancelled:
+                self.call_from_thread(self._finish_turn, turn, str(error))
         else:
-            self.call_from_thread(self._set_activity, "回复已保存")
+            self.call_from_thread(self._finish_turn, turn, "回复已保存")
+
+    def _show_chunk(self, turn: TurnControl, response: Static, text: str) -> None:
+        if self._active_turn is turn:
+            response.update(text)
+
+    def _finish_turn(self, turn: TurnControl, status: str) -> None:
+        if self._active_turn is turn:
+            self._active_turn = None
+            self._set_activity(status)
+
+    @on(Button.Pressed, "#stop")
+    def stop_button(self) -> None:
+        self.action_stop()
+
+    def action_stop(self) -> None:
+        turn = self._active_turn
+        if turn is None:
+            return
+        if turn.cancel():
+            self._finish_turn(turn, "已中止本轮，未保存这轮对话。")
+            self.query_one("#composer", TextArea).focus()
+        else:
+            self.query_one("#activity", Static).update("正在保存已生成的回复…")
 
     @on(Button.Pressed, "#new")
     def start_new_session(self) -> None:

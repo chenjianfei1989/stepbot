@@ -1,25 +1,46 @@
 import argparse
 import sys
+from queue import Empty, Queue
+from threading import Thread
 
-from stepbot.chat import Conversation
+from stepbot.chat import Conversation, TurnCancelled, TurnControl
 from stepbot.config import DEFAULT_PROFILE, ConfigError, configure
 from stepbot.model import ModelClient, ModelError
 from stepbot.session import SessionError, SessionStore
 
 
 def _show_reply(conversation: Conversation, message: str) -> None:
-    """在普通命令行逐段打印回复。"""
+    """在等待模型期间持续响应终端中断。"""
+    control = TurnControl()
+    updates: Queue[str | Exception | None] = Queue()
+
+    def receive_reply() -> None:
+        try:
+            conversation.answer(message, updates.put, control=control)
+        except Exception as error:
+            updates.put(error)
+        else:
+            updates.put(None)
+
     started = False
-
-    def show_chunk(part: str) -> None:
-        nonlocal started
-        if not started:
-            print("StepBot：", end="", flush=True)
-            started = True
-        print(part, end="", flush=True)
-
     try:
-        conversation.answer(message, show_chunk)
+        Thread(target=receive_reply, daemon=True).start()
+        while True:
+            try:
+                update = updates.get(timeout=0.1)
+                if update is None:
+                    return
+                if isinstance(update, Exception):
+                    raise update
+                if not started:
+                    print("StepBot：", end="", flush=True)
+                    started = True
+                print(update, end="", flush=True)
+            except Empty:
+                continue
+            except KeyboardInterrupt:
+                if control.cancel():
+                    raise TurnCancelled from None
     finally:
         if started:
             print(flush=True)
@@ -84,7 +105,7 @@ def main() -> int:
         except (ModelError, SessionError) as error:
             print(f"StepBot：{error}", file=sys.stderr)
             return 1
-        except KeyboardInterrupt:
+        except (KeyboardInterrupt, TurnCancelled):
             return 130
         print(reply)
         return 0
@@ -97,6 +118,7 @@ def main() -> int:
 
     status = "已恢复会话" if args.resume is not None else "当前会话"
     print("StepBot 已启动。输入 /new 开启新会话，输入 /exit 退出。")
+    print("回复生成时按 Ctrl+C 可中止本轮。")
     print(f"StepBot：{status} ID：{conversation.session_id}")
 
     while True:
@@ -110,6 +132,9 @@ def main() -> int:
                 print(f"StepBot：已开启新会话，ID：{conversation.session_id}")
                 continue
             _show_reply(conversation, message)
+        except TurnCancelled:
+            print("StepBot：已中止本轮，未保存这轮对话。")
+            continue
         except (ModelError, SessionError) as error:
             print(f"StepBot：{error}")
             continue

@@ -1,7 +1,7 @@
 """通过兼容 Chat Completions 的接口请求模型回复。"""
 
 import json
-from collections.abc import Generator, Iterable, Iterator
+from collections.abc import Callable, Generator, Iterable, Iterator
 from http.client import HTTPException
 from typing import Literal, TypedDict
 from urllib.error import HTTPError, URLError
@@ -23,10 +23,14 @@ class ModelError(Exception):
     """模型配置或请求失败时可显示给用户的错误。"""
 
 
-def _event_data(lines: Iterable[bytes]) -> Iterator[str]:
+def _event_data(
+    lines: Iterable[bytes], check_cancelled: Callable[[], None] | None
+) -> Iterator[str]:
     """按空行分隔 SSE 事件，合并事件中的 data 字段。"""
     fields: list[str] = []
     for index, raw_line in enumerate(lines):
+        if check_cancelled is not None:
+            check_cancelled()
         line = raw_line.decode("utf-8-sig" if index == 0 else "utf-8").rstrip("\r\n")
         if not line:
             if fields:
@@ -36,10 +40,12 @@ def _event_data(lines: Iterable[bytes]) -> Iterator[str]:
             fields.append(line[5:].removeprefix(" "))
 
 
-def _stream_content(lines: Iterable[bytes]) -> Iterator[str]:
+def _stream_content(
+    lines: Iterable[bytes], check_cancelled: Callable[[], None] | None
+) -> Iterator[str]:
     """逐段返回回复文本，缺少结束标记时报告中断。"""
     finished = False
-    for data in _event_data(lines):
+    for data in _event_data(lines, check_cancelled):
         if data == "[DONE]":
             return
         event = json.loads(data)
@@ -88,7 +94,9 @@ class ModelClient:
 
         return cls(base_url, values[model_name], values[key_name])
 
-    def stream_reply(self, messages: list[ChatMessage]) -> Generator[str, None, None]:
+    def stream_reply(
+        self, messages: list[ChatMessage], *, check_cancelled: Callable[[], None] | None = None
+    ) -> Generator[str, None, None]:
         """发送本次会话的消息，并逐段返回模型回复。"""
         body = {"model": self._model, "messages": messages, "stream": True}
         request = Request(
@@ -99,10 +107,12 @@ class ModelClient:
         )
         request.add_unredirected_header("Authorization", f"Bearer {self._api_key}")
 
+        if check_cancelled is not None:
+            check_cancelled()
         try:
             with urlopen(request, timeout=REQUEST_TIMEOUT) as response:
                 if response.headers.get_content_type() != "application/json":
-                    yield from _stream_content(response)
+                    yield from _stream_content(response, check_cancelled)
                     return
                 payload = json.load(response)
                 if "error" in payload:
