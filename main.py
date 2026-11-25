@@ -1,7 +1,30 @@
 import argparse
+from contextlib import closing
 
 from stepbot.model import ChatMessage, ModelClient, ModelError
 from stepbot.session import SessionError, SessionStore
+
+
+def _show_reply(model: ModelClient, messages: list[ChatMessage]) -> str:
+    """逐段打印回复，完整接收后返回可保存的全文。"""
+    parts: list[str] = []
+    try:
+        with closing(model.stream_reply(messages)) as stream:
+            for part in stream:
+                if not part:
+                    continue
+                if not parts:
+                    print("StepBot：", end="", flush=True)
+                parts.append(part)
+                print(part, end="", flush=True)
+    finally:
+        if parts:
+            print(flush=True)
+
+    reply = "".join(parts)
+    if not reply.strip():
+        raise ModelError("模型服务没有返回文本回复。")
+    return reply
 
 
 def main() -> int:
@@ -40,7 +63,7 @@ def main() -> int:
                 print(f"StepBot：已开启新会话，ID：{session_id}")
                 continue
             user_message: ChatMessage = {"role": "user", "content": message}
-            reply = model.reply([*history, user_message])
+            reply = _show_reply(model, [*history, user_message])
             sessions.append_turn(session_id, len(history) // 2 + 1, message, reply)
         except (ModelError, SessionError) as error:
             print(f"StepBot：{error}")
@@ -50,7 +73,6 @@ def main() -> int:
             break
 
         history.extend((user_message, {"role": "assistant", "content": reply}))
-        print(f"StepBot：{reply}")
 
     print("StepBot：再见！")
     return 0

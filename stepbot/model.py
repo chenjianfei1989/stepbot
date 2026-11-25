@@ -1,6 +1,7 @@
 """通过兼容 Chat Completions 的接口请求模型回复。"""
 
 import json
+from collections.abc import Generator, Iterable, Iterator
 from http.client import HTTPException
 from typing import Literal, TypedDict
 from urllib.error import HTTPError, URLError
@@ -22,6 +23,42 @@ class ChatMessage(TypedDict):
 
 class ModelError(Exception):
     """模型配置或请求失败时可显示给用户的错误。"""
+
+
+def _event_data(lines: Iterable[bytes]) -> Iterator[str]:
+    """按空行分隔 SSE 事件，合并事件中的 data 字段。"""
+    fields: list[str] = []
+    for index, raw_line in enumerate(lines):
+        line = raw_line.decode("utf-8-sig" if index == 0 else "utf-8").rstrip("\r\n")
+        if not line:
+            if fields:
+                yield "\n".join(fields)
+                fields.clear()
+        elif line.startswith("data:"):
+            fields.append(line[5:].removeprefix(" "))
+
+
+def _stream_content(lines: Iterable[bytes]) -> Iterator[str]:
+    """逐段返回回复文本，缺少结束标记时报告中断。"""
+    finished = False
+    for data in _event_data(lines):
+        if data == "[DONE]":
+            return
+        event = json.loads(data)
+        if "error" in event:
+            raise ModelError("模型服务在生成回复时返回错误。")
+        choices = event["choices"]
+        if not choices:
+            continue
+        choice = choices[0]
+        content = choice["delta"].get("content")
+        if content is not None and not isinstance(content, str):
+            raise ModelError("模型服务返回了无法识别的文本片段。")
+        if content:
+            yield content
+        finished = finished or bool(choice.get("finish_reason"))
+    if not finished:
+        raise ModelError("模型回复在完成前中断，本轮对话未保存。")
 
 
 class ModelClient:
@@ -60,20 +97,29 @@ class ModelClient:
 
         return cls(base_url, values["STEPBOT_MODEL"], values["STEPBOT_API_KEY"])
 
-    def reply(self, messages: list[ChatMessage]) -> str:
-        """发送本次会话的消息并返回模型回复。"""
-        body = {"model": self._model, "messages": messages}
+    def stream_reply(self, messages: list[ChatMessage]) -> Generator[str, None, None]:
+        """发送本次会话的消息，并逐段返回模型回复。"""
+        body = {"model": self._model, "messages": messages, "stream": True}
         request = Request(
             self._url,
             data=json.dumps(body).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
+            headers={"Content-Type": "application/json", "Accept": "text/event-stream"},
             method="POST",
         )
         request.add_unredirected_header("Authorization", f"Bearer {self._api_key}")
 
         try:
             with urlopen(request, timeout=REQUEST_TIMEOUT) as response:
-                raw_reply = response.read()
+                if response.headers.get_content_type() != "application/json":
+                    yield from _stream_content(response)
+                    return
+                payload = json.load(response)
+                if "error" in payload:
+                    raise ModelError("模型服务在生成回复时返回错误。")
+                content = payload["choices"][0]["message"]["content"]
+                if not isinstance(content, str):
+                    raise ModelError("模型服务没有返回文本回复。")
+                yield content
         except HTTPError as error:
             error.close()
             raise ModelError(f"模型服务返回 HTTP {error.code}。") from None
@@ -83,13 +129,7 @@ class ModelClient:
             if isinstance(error.reason, TimeoutError):
                 raise ModelError("模型请求超时，请稍后重试。") from None
             raise ModelError("无法连接模型服务，请检查服务地址和网络。") from None
-        except (OSError, HTTPException, ValueError):
+        except (OSError, HTTPException):
             raise ModelError("模型请求失败，请检查服务地址、凭据和网络。") from None
-
-        try:
-            content = json.loads(raw_reply)["choices"][0]["message"]["content"]
-        except (ValueError, KeyError, IndexError, TypeError):
+        except (ValueError, KeyError, IndexError, TypeError, AttributeError):
             raise ModelError("模型服务返回了无法识别的数据。") from None
-        if not isinstance(content, str) or not content.strip():
-            raise ModelError("模型服务没有返回文本回复。")
-        return content
