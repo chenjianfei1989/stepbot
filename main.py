@@ -1,56 +1,32 @@
 import argparse
 import sys
-from contextlib import closing
 
+from stepbot.chat import Conversation
 from stepbot.config import DEFAULT_PROFILE, ConfigError, configure
-from stepbot.model import ChatMessage, ModelClient, ModelError
+from stepbot.model import ModelClient, ModelError
 from stepbot.session import SessionError, SessionStore
 
 
-def _read_reply(
-    model: ModelClient, messages: list[ChatMessage], *, show_stream: bool
-) -> str:
-    """合并模型回复，交互模式下同时逐段显示。"""
-    parts: list[str] = []
+def _show_reply(conversation: Conversation, message: str) -> None:
+    """在普通命令行逐段打印回复。"""
+    started = False
+
+    def show_chunk(part: str) -> None:
+        nonlocal started
+        if not started:
+            print("StepBot：", end="", flush=True)
+            started = True
+        print(part, end="", flush=True)
+
     try:
-        with closing(model.stream_reply(messages)) as stream:
-            for part in stream:
-                if not part:
-                    continue
-                if show_stream:
-                    if not parts:
-                        print("StepBot：", end="", flush=True)
-                    print(part, end="", flush=True)
-                parts.append(part)
+        conversation.answer(message, show_chunk)
     finally:
-        if show_stream and parts:
+        if started:
             print(flush=True)
-
-    reply = "".join(parts)
-    if not reply.strip():
-        raise ModelError("模型服务没有返回文本回复。")
-    return reply
-
-
-def _answer(
-    model: ModelClient,
-    sessions: SessionStore,
-    session_id: str,
-    history: list[ChatMessage],
-    message: str,
-    *,
-    show_stream: bool,
-) -> str:
-    """请求一轮回复，保存成功后更新会话上下文。"""
-    user_message: ChatMessage = {"role": "user", "content": message}
-    reply = _read_reply(model, [*history, user_message], show_stream=show_stream)
-    sessions.append_turn(session_id, len(history) // 2 + 1, message, reply)
-    history.extend((user_message, {"role": "assistant", "content": reply}))
-    return reply
 
 
 def main() -> int:
-    """根据命令行参数运行交互式对话或单次问答。"""
+    """根据参数运行普通命令行、终端界面或单次问答。"""
     parser = argparse.ArgumentParser(description="在终端与 StepBot 对话。")
     parser.add_argument("--resume", metavar="会话ID", help="恢复并继续指定的本地会话")
     parser.add_argument(
@@ -59,6 +35,7 @@ def main() -> int:
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--once", metavar="问题", help="回答一个问题后退出，使用 - 从标准输入读取")
     mode.add_argument("--configure", action="store_true", help="在终端创建或更新项目的 .env")
+    mode.add_argument("--tui", action="store_true", help="打开支持多行编辑和历史浏览的终端界面")
     args = parser.parse_args()
     if args.configure:
         if args.resume is not None:
@@ -96,22 +73,14 @@ def main() -> int:
 
     try:
         model = ModelClient.from_env(args.profile)
-        sessions = SessionStore()
-        history: list[ChatMessage] = []
-        if args.resume is None:
-            session_id = sessions.create()
-            status = "当前会话"
-        else:
-            session_id = args.resume
-            history = sessions.load(session_id)
-            status = "已恢复会话"
+        conversation = Conversation(model, SessionStore(), args.resume)
     except (ModelError, SessionError) as error:
         print(f"StepBot：{error}", file=sys.stdout if question is None else sys.stderr)
         return 1
 
     if question is not None:
         try:
-            reply = _answer(model, sessions, session_id, history, question, show_stream=False)
+            reply = conversation.answer(question)
         except (ModelError, SessionError) as error:
             print(f"StepBot：{error}", file=sys.stderr)
             return 1
@@ -120,8 +89,15 @@ def main() -> int:
         print(reply)
         return 0
 
+    if args.tui:
+        from stepbot.tui import ChatApp
+
+        ChatApp(conversation, args.profile).run()
+        return 0
+
+    status = "已恢复会话" if args.resume is not None else "当前会话"
     print("StepBot 已启动。输入 /new 开启新会话，输入 /exit 退出。")
-    print(f"StepBot：{status} ID：{session_id}")
+    print(f"StepBot：{status} ID：{conversation.session_id}")
 
     while True:
         try:
@@ -130,11 +106,10 @@ def main() -> int:
             if command == "/exit":
                 break
             if command == "/new":
-                session_id = sessions.create()
-                history.clear()
-                print(f"StepBot：已开启新会话，ID：{session_id}")
+                conversation.start_new()
+                print(f"StepBot：已开启新会话，ID：{conversation.session_id}")
                 continue
-            _answer(model, sessions, session_id, history, message, show_stream=True)
+            _show_reply(conversation, message)
         except (ModelError, SessionError) as error:
             print(f"StepBot：{error}")
             continue
