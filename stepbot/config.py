@@ -1,12 +1,13 @@
 """读取进程环境变量与项目根目录的 .env。"""
 
 import os
+import re
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from urllib.parse import urlsplit
 
 ENV_FILE = Path(__file__).resolve().parent.parent / ".env"
-MODEL_DEFAULTS = dict.fromkeys(("STEPBOT_API_BASE", "STEPBOT_MODEL", "STEPBOT_API_KEY"), "")
+DEFAULT_PROFILE = "default"
 DB_DEFAULTS = {
     "STEPBOT_DB_HOST": "127.0.0.1",
     "STEPBOT_DB_PORT": "3306",
@@ -18,6 +19,17 @@ DB_DEFAULTS = {
 
 class ConfigError(Exception):
     """可在终端显示的配置错误。"""
+
+
+def model_config_names(profile: str) -> tuple[str, str, str]:
+    """返回指定模型配置对应的环境变量名。"""
+    if profile.lower() == DEFAULT_PROFILE:
+        prefix = "STEPBOT_"
+    elif re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", profile) is None:
+        raise ConfigError("模型配置名称须以英文字母开头，仅包含英文字母、数字和下划线。")
+    else:
+        prefix = f"STEPBOT_PROFILE_{profile.upper()}_"
+    return f"{prefix}API_BASE", f"{prefix}MODEL", f"{prefix}API_KEY"
 
 
 def _read_env_file() -> str | None:
@@ -54,7 +66,7 @@ def read_settings(defaults: dict[str, str]) -> dict[str, str]:
     }
 
 
-def validate_api_base(value: str) -> None:
+def validate_api_base(value: str, name: str) -> None:
     """检查模型服务基础地址的格式。"""
     try:
         url = urlsplit(value)
@@ -70,7 +82,7 @@ def validate_api_base(value: str) -> None:
             return
     except ValueError:
         pass
-    raise ConfigError("STEPBOT_API_BASE 必须是有效的 HTTP(S) API 基础地址。")
+    raise ConfigError(f"{name} 必须是有效的 HTTP(S) API 基础地址。")
 
 
 def parse_db_port(value: str) -> int:
@@ -120,18 +132,26 @@ def _save_settings(original: str | None, updates: dict[str, str]) -> None:
             temporary_path.unlink(missing_ok=True)
 
 
-def configure() -> None:
+def configure(profile: str = DEFAULT_PROFILE) -> None:
     """从终端创建或更新项目的 .env。"""
+    base_name, model_name, key_name = model_config_names(profile)
+    is_default = profile.lower() == DEFAULT_PROFILE
     fields = {
-        "STEPBOT_API_BASE": "模型 API 基础地址",
-        "STEPBOT_MODEL": "模型 ID",
-        "STEPBOT_DB_HOST": "MySQL 地址",
-        "STEPBOT_DB_PORT": "MySQL 端口",
-        "STEPBOT_DB_NAME": "MySQL 数据库名",
-        "STEPBOT_DB_USER": "MySQL 用户名",
+        base_name: "模型 API 基础地址",
+        model_name: "模型 ID",
     }
+    if is_default:
+        fields.update(
+            {
+                "STEPBOT_DB_HOST": "MySQL 地址",
+                "STEPBOT_DB_PORT": "MySQL 端口",
+                "STEPBOT_DB_NAME": "MySQL 数据库名",
+                "STEPBOT_DB_USER": "MySQL 用户名",
+            }
+        )
     original = _read_env_file()
-    current = _parse_settings(original or "", MODEL_DEFAULTS | DB_DEFAULTS)
+    defaults = dict.fromkeys((base_name, model_name, key_name), "") | DB_DEFAULTS
+    current = _parse_settings(original or "", defaults)
     updates = {}
     print("StepBot 配置向导。直接回车保留当前值或默认值。")
     for name, label in fields.items():
@@ -140,16 +160,19 @@ def configure() -> None:
         value = input(f"{label}{hint}：").strip() or previous
         if not value.strip():
             raise ConfigError(f"请填写{label}。")
-        if name == "STEPBOT_API_BASE":
-            validate_api_base(value)
+        if name == base_name:
+            validate_api_base(value, name)
         if name == "STEPBOT_DB_PORT":
             parse_db_port(value)
         updates[name] = value
 
-    if original is None:
-        updates["STEPBOT_API_KEY"] = ""
+    if not current[key_name]:
+        updates[key_name] = ""
+    if original is None and is_default:
         updates["STEPBOT_DB_PASSWORD"] = ""
     _save_settings(original, updates)
-    print("已保存项目根目录的 .env。模型密钥和数据库密码可在该文件中填写。")
+    print(f"已保存项目根目录的 .env。模型密钥可填写在 {key_name}。")
+    if is_default:
+        print("数据库密码可填写在 STEPBOT_DB_PASSWORD。")
     if any(name in os.environ for name in updates):
         print("当前进程中已设置的同名环境变量仍优先于 .env。")

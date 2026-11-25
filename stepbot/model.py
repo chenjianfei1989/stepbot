@@ -7,7 +7,7 @@ from typing import Literal, TypedDict
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
-from .config import ConfigError, MODEL_DEFAULTS, read_settings, validate_api_base
+from .config import DEFAULT_PROFILE, ConfigError, model_config_names, read_settings, validate_api_base
 
 REQUEST_TIMEOUT = 30
 
@@ -68,10 +68,11 @@ class ModelClient:
         self._api_key = api_key
 
     @classmethod
-    def from_env(cls) -> "ModelClient":
-        """加载模型配置，进程环境变量优先于项目 .env。"""
+    def from_env(cls, profile: str = DEFAULT_PROFILE) -> "ModelClient":
+        """加载指定模型配置，进程环境变量优先于项目 .env。"""
         try:
-            settings = read_settings(MODEL_DEFAULTS)
+            base_name, model_name, key_name = model_config_names(profile)
+            settings = read_settings(dict.fromkeys((base_name, model_name, key_name), ""))
         except ConfigError as error:
             raise ModelError(str(error)) from None
         values = {name: value.strip() for name, value in settings.items()}
@@ -79,13 +80,13 @@ class ModelClient:
         if missing:
             raise ModelError(f"请在项目根目录的 .env 或环境变量中设置：{', '.join(missing)}。")
 
-        base_url = values["STEPBOT_API_BASE"]
+        base_url = values[base_name]
         try:
-            validate_api_base(base_url)
+            validate_api_base(base_url, base_name)
         except ConfigError as error:
             raise ModelError(str(error)) from None
 
-        return cls(base_url, values["STEPBOT_MODEL"], values["STEPBOT_API_KEY"])
+        return cls(base_url, values[model_name], values[key_name])
 
     def stream_reply(self, messages: list[ChatMessage]) -> Generator[str, None, None]:
         """发送本次会话的消息，并逐段返回模型回复。"""
