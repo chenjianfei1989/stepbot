@@ -1,11 +1,13 @@
 """注册内置工具，并校验模型提出的工具调用。"""
 
 import json
+import os
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal, localcontext
+from fnmatch import fnmatch
 from functools import partial
 from operator import add, mul, sub, truediv
 from pathlib import Path
@@ -15,6 +17,7 @@ from .config import (
     CALCULATOR_SETTING,
     DATETIME_SETTING,
     READ_FILE_SETTING,
+    SEARCH_FILES_SETTING,
     TOOL_DEFAULTS,
     WAIT_MAX_SETTING,
     WAIT_SETTING,
@@ -27,6 +30,8 @@ from .model import ToolCall
 OPERATIONS = {"add": add, "subtract": sub, "multiply": mul, "divide": truediv}
 WORKSPACE_ROOT = Path.cwd().resolve()
 MAX_TEXT_BYTES = 64 * 1024
+MAX_SCAN_ENTRIES = 2000
+MAX_SEARCH_RESULTS = 50
 
 
 class ToolError(Exception):
@@ -45,6 +50,8 @@ class ToolActivity:
             return f"工具 {self.name} 执行失败：{self.outcome['error']}"
         if self.name == READ_TEXT.name:
             return f"工具 {self.name} 已读取文本（{len(self.outcome['result'])} 字符）"
+        if self.name in (LIST_FILES.name, SEARCH_TEXT.name):
+            return f"工具 {self.name} 已完成，返回 {len(json.loads(self.outcome['result'])['matches'])} 条结果"
         return f"工具 {self.name} 已执行，结果：{self.outcome['result']}"
 
 
@@ -94,28 +101,25 @@ def _wait_seconds(
     return f"已等待 {seconds} 秒。"
 
 
-def _read_text(arguments: dict[str, object], _wait: Callable[[int], None]) -> str:
-    """只读取工作区中的普通 UTF-8 文本，支持指定行范围。"""
-    if arguments.keys() - {"path", "start_line", "end_line"}:
-        raise ToolError("只支持 path、start_line 和 end_line 参数。")
-    path = arguments.get("path")
+def _workspace_path(path: object) -> Path:
+    """解析相对路径，并拒绝指向工作区外的目标。"""
     if not isinstance(path, str) or not path.strip() or ":" in path or "\x00" in path:
         raise ToolError("请提供相对于 StepBot 启动目录的文件路径，例如 stepbot/chat.py。")
     relative = Path(path.replace("\\", "/"))
     if relative.anchor or ".." in relative.parts or any(Path(part).is_reserved() for part in relative.parts):
         raise ToolError("只允许读取 StepBot 启动目录及其子目录中的文件。")
-
-    start = arguments.get("start_line", 1)
-    end = arguments.get("end_line")
-    if type(start) is not int or start < 1:
-        raise ToolError("起始行必须是从 1 开始的整数。")
-    if "end_line" in arguments and (type(end) is not int or end < start):
-        raise ToolError("结束行必须是大于或等于起始行的整数。")
-
     try:
         target = (WORKSPACE_ROOT / relative).resolve()
-        if not target.is_relative_to(WORKSPACE_ROOT):
-            raise ToolError("只允许读取 StepBot 启动目录及其子目录中的文件。")
+    except (OSError, RuntimeError):
+        raise ToolError("无法解析工作区路径。") from None
+    if not target.is_relative_to(WORKSPACE_ROOT):
+        raise ToolError("只允许读取 StepBot 启动目录及其子目录中的文件。")
+    return target
+
+
+def _read_utf8(target: Path) -> str:
+    """读取有大小上限的普通 UTF-8 文件。"""
+    try:
         if not target.is_file():
             raise ToolError("在 StepBot 启动目录中找不到该文件，请检查相对路径是否包含所需子目录。")
         with target.open("rb") as stream:
@@ -130,12 +134,95 @@ def _read_text(arguments: dict[str, object], _wait: Callable[[int], None]) -> st
         raise ToolError("文件必须采用 UTF-8 编码。") from None
     if "\x00" in text:
         raise ToolError("文件必须是普通文本。")
+    return text
+
+
+def _read_text(arguments: dict[str, object], _wait: Callable[[int], None]) -> str:
+    """只读取工作区中的普通 UTF-8 文本，支持指定行范围。"""
+    if arguments.keys() - {"path", "start_line", "end_line"}:
+        raise ToolError("只支持 path、start_line 和 end_line 参数。")
+    start = arguments.get("start_line", 1)
+    end = arguments.get("end_line")
+    if type(start) is not int or start < 1:
+        raise ToolError("起始行必须是从 1 开始的整数。")
+    if "end_line" in arguments and (type(end) is not int or end < start):
+        raise ToolError("结束行必须是大于或等于起始行的整数。")
+    text = _read_utf8(_workspace_path(arguments.get("path")))
     if "start_line" not in arguments and "end_line" not in arguments:
         return text
     lines = text.splitlines(keepends=True)
     if start > len(lines):
         raise ToolError("起始行超出文件行数。")
     return "".join(lines[start - 1 : end])
+
+
+def _find_files(
+    arguments: dict[str, object], _wait: Callable[[int], None], *, search_text: bool
+) -> str:
+    """按文件名列出文件，或搜索文本并返回匹配行号。"""
+    allowed = {"directory", "pattern", "query"} if search_text else {"directory", "pattern"}
+    if arguments.keys() - allowed:
+        raise ToolError("提供了不支持的搜索参数。")
+    directory = _workspace_path(arguments.get("directory", "."))
+    if not directory.is_dir():
+        raise ToolError("在 StepBot 启动目录中找不到该子目录。")
+    pattern = arguments.get("pattern", "*")
+    if not isinstance(pattern, str) or not pattern.strip() or any(char in pattern for char in "/\\:"):
+        raise ToolError("pattern 必须是文件名模式，例如 *.py。请用 directory 指定子目录。")
+    query = arguments.get("query", "")
+    if not isinstance(query, str) or (search_text and (not query or "\n" in query or "\r" in query)):
+        raise ToolError("请输入单行的非空搜索文本。")
+
+    matches: list[dict[str, str | int]] = []
+    scanned = 0
+    skipped = 0
+    truncated = False
+    for current, folders, files in os.walk(directory):
+        current_path = Path(current)
+        folders.sort(key=lambda name: (name.startswith(".") or name == "__pycache__", name))
+        scanned += len(folders)
+        if scanned >= MAX_SCAN_ENTRIES:
+            truncated = True
+            break
+        folders[:] = [name for name in folders if _is_direct_path(current_path / name)]
+        for name in sorted(files):
+            if scanned >= MAX_SCAN_ENTRIES or len(matches) >= MAX_SEARCH_RESULTS:
+                truncated = True
+                break
+            scanned += 1
+            if not fnmatch(name, pattern):
+                continue
+            target = current_path / name
+            if not _is_direct_path(target) or not target.is_file():
+                continue
+            relative = target.relative_to(WORKSPACE_ROOT).as_posix()
+            if not search_text:
+                matches.append({"path": relative})
+                continue
+            try:
+                text = _read_utf8(target)
+            except ToolError:
+                skipped += 1
+                continue
+            for number, line in enumerate(text.splitlines(), 1):
+                if query in line:
+                    if len(matches) >= MAX_SEARCH_RESULTS:
+                        truncated = True
+                        break
+                    matches.append({"path": relative, "line": number})
+            if truncated:
+                break
+        if truncated:
+            break
+    return json.dumps({"matches": matches, "truncated": truncated, "skipped": skipped}, ensure_ascii=False)
+
+
+def _is_direct_path(path: Path) -> bool:
+    """遍历时跳过符号链接、目录联接及无法解析的路径。"""
+    try:
+        return path.resolve() == path
+    except (OSError, RuntimeError):
+        return False
 
 
 @dataclass(frozen=True)
@@ -196,6 +283,24 @@ READ_TEXT = Tool(
     handler=_read_text,
     optional_parameters=("start_line", "end_line"),
 )
+SEARCH_SCOPE = {
+    "directory": {"type": "string", "description": "相对于启动目录的子目录，默认当前目录。"},
+    "pattern": {"type": "string", "description": "文件名通配模式，例如 *.py，默认匹配所有文件名。"},
+}
+LIST_FILES = Tool(
+    name="list_files",
+    description="递归列出启动目录或指定子目录中的文件，返回相对于启动目录的路径。",
+    properties=SEARCH_SCOPE,
+    handler=partial(_find_files, search_text=False),
+    optional_parameters=("directory", "pattern"),
+)
+SEARCH_TEXT = Tool(
+    name="search_text",
+    description="递归搜索 UTF-8 文本中的字面字符串，区分大小写，返回相对路径和匹配的行号。",
+    properties={**SEARCH_SCOPE, "query": {"type": "string"}},
+    handler=partial(_find_files, search_text=True),
+    optional_parameters=("directory", "pattern"),
+)
 
 
 class ToolRegistry:
@@ -218,6 +323,8 @@ class ToolRegistry:
             if parse_tool_enabled(name, settings[name])
         ]
         maximum = parse_wait_limit(settings[WAIT_MAX_SETTING])
+        if parse_tool_enabled(SEARCH_FILES_SETTING, settings[SEARCH_FILES_SETTING]):
+            tools.extend((LIST_FILES, SEARCH_TEXT))
         if parse_tool_enabled(WAIT_SETTING, settings[WAIT_SETTING]):
             tools.append(
                 Tool(
@@ -245,6 +352,7 @@ class ToolRegistry:
             (CURRENT_DATETIME.name, "日期时间"),
             (WAIT_TOOL_NAME, "等待"),
             (READ_TEXT.name, "文本读取"),
+            (LIST_FILES.name, "文件搜索"),
         )
         return " · ".join(
             f"{label}：{'已启用' if name in self._tools else '已停用'}" for name, label in labels
