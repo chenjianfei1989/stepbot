@@ -18,6 +18,7 @@ from time import sleep
 from .config import (
     CALCULATOR_SETTING,
     DATETIME_SETTING,
+    MANAGE_FILES_SETTING,
     READ_FILE_SETTING,
     SEARCH_FILES_SETTING,
     TOOL_DEFAULTS,
@@ -42,16 +43,14 @@ class ToolError(Exception):
 
 
 @dataclass(frozen=True)
-class WriteProposal:
-    """需要用户确认的准确目标和文件内容。"""
+class FileProposal:
+    """需要用户确认的文件操作及其完整预览。"""
 
-    path: Path
-    content: str
-    replacing: bool
+    action: str
+    preview_text: str
 
     def preview(self) -> str:
-        action = "覆盖" if self.replacing else "创建"
-        return f"{action}文件 {self.path}\n内容（JSON 字符串）\n{json.dumps(self.content, ensure_ascii=False)}"
+        return f"{self.action}\n{self.preview_text}"
 
 
 @dataclass(frozen=True)
@@ -59,7 +58,7 @@ class ToolContext:
     """提供工具执行期间可用的等待和确认操作。"""
 
     wait: Callable[[int], None]
-    approve_write: Callable[[WriteProposal], bool] | None
+    approve_file: Callable[[FileProposal], bool] | None
 
 
 @dataclass(frozen=True)
@@ -256,7 +255,7 @@ def _file_version(path: Path) -> tuple[int, int, int, int, int] | None:
     except FileNotFoundError:
         return None
     if not S_ISREG(info.st_mode):
-        raise ToolError("只能创建或覆盖普通文本文件。")
+        raise ToolError("只支持操作普通文件。")
     return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
 
 
@@ -272,16 +271,15 @@ def _write_text(arguments: dict[str, object], context: ToolContext) -> str:
     if len(data) > MAX_TEXT_BYTES:
         raise ToolError("单次写入最多支持 64 KiB。")
     target = _workspace_path(arguments["path"])
-    if context.approve_write is None:
-        raise ToolError("写入需要在普通命令行或终端界面确认。")
-
     temporary = None
     try:
         if not target.parent.is_dir():
             raise ToolError("目标文件的父目录不存在。")
         version = _file_version(target)
-        if not context.approve_write(WriteProposal(target, content, version is not None)):
-            raise ToolError("用户已拒绝写入。")
+        action = "覆盖文件" if version is not None else "创建文件"
+        _confirm_file(context, FileProposal(
+            action, f"目标：{target}\n内容（JSON 字符串）\n{json.dumps(content, ensure_ascii=False)}"
+        ))
         if _workspace_path(arguments["path"]) != target or _file_version(target) != version:
             raise ToolError("目标在确认期间发生变化，请重新发起写入。")
         with NamedTemporaryFile(dir=target.parent, prefix=".stepbot-write-", delete=False) as stream:
@@ -299,6 +297,84 @@ def _write_text(arguments: dict[str, object], context: ToolContext) -> str:
         if temporary is not None:
             temporary.unlink(missing_ok=True)
     return f"已写入 {target.relative_to(WORKSPACE_ROOT).as_posix()}（{len(data)} 字节）。"
+
+
+def _confirm_file(context: ToolContext, proposal: FileProposal) -> None:
+    """在收到明确同意前保持文件原样。"""
+    if context.approve_file is None:
+        raise ToolError("此文件操作需要在普通命令行或终端界面确认。")
+    if not context.approve_file(proposal):
+        raise ToolError("用户已拒绝此文件操作。")
+
+
+def _file_info(arguments: dict[str, object], _context: ToolContext) -> str:
+    """查询文件的相对路径、大小和修改时间。"""
+    if arguments.keys() != {"path"}:
+        raise ToolError("请提供 path 参数。")
+    target = _workspace_path(arguments["path"])
+    try:
+        version = _file_version(target)
+    except OSError:
+        raise ToolError("无法查询工作区文件信息。") from None
+    if version is None:
+        raise ToolError("在 StepBot 启动目录中找不到该文件。")
+    return json.dumps({
+        "path": target.relative_to(WORKSPACE_ROOT).as_posix(),
+        "size_bytes": version[2],
+        "modified_at": datetime.fromtimestamp(version[3] / 1_000_000_000).astimezone().isoformat(),
+    }, ensure_ascii=False)
+
+
+def _move_file(arguments: dict[str, object], context: ToolContext) -> str:
+    """移动工作区文件，目标位置存在时保留双方文件。"""
+    if arguments.keys() != {"path", "destination"}:
+        raise ToolError("请提供源路径 path 和目标路径 destination。")
+    source = _workspace_path(arguments["path"])
+    destination = _workspace_path(arguments["destination"])
+    try:
+        version = _file_version(source)
+        if version is None:
+            raise ToolError("找不到需要移动的源文件。")
+        if not destination.parent.is_dir() or destination.exists():
+            raise ToolError("目标父目录必须已存在，且目标文件名不能被占用。")
+        _confirm_file(context, FileProposal("移动文件", f"源：{source}\n目标：{destination}"))
+        if (
+            _workspace_path(arguments["path"]) != source
+            or _workspace_path(arguments["destination"]) != destination
+            or _file_version(source) != version
+        ):
+            raise ToolError("文件路径或内容在确认期间发生变化，请重新发起操作。")
+        if os.name == "nt":
+            source.rename(destination)
+        else:
+            os.link(source, destination)
+            try:
+                source.unlink()
+            except OSError:
+                if source.exists() and destination.samefile(source):
+                    destination.unlink()
+                raise
+    except OSError:
+        raise ToolError("无法移动文件，请检查目录、权限和目标文件名。") from None
+    return f"已移动到 {destination}"
+
+
+def _delete_file(arguments: dict[str, object], context: ToolContext) -> str:
+    """在用户确认后删除指定的工作区文件。"""
+    if arguments.keys() != {"path"}:
+        raise ToolError("请提供 path 参数。")
+    target = _workspace_path(arguments["path"])
+    try:
+        version = _file_version(target)
+        if version is None:
+            raise ToolError("找不到需要删除的文件。")
+        _confirm_file(context, FileProposal("永久删除文件", f"目标：{target}"))
+        if _workspace_path(arguments["path"]) != target or _file_version(target) != version:
+            raise ToolError("文件路径或内容在确认期间发生变化，请重新发起操作。")
+        target.unlink()
+    except OSError:
+        raise ToolError("无法删除文件，请检查文件状态和权限。") from None
+    return f"已删除 {target}"
 
 
 @dataclass(frozen=True)
@@ -385,6 +461,24 @@ WRITE_TEXT = Tool(
     handler=_write_text,
     max_argument_chars=6 * MAX_TEXT_BYTES + 512,
 )
+FILE_INFO = Tool(
+    name="file_info",
+    description="查询启动目录内普通文件的路径、大小和修改时间。",
+    properties={"path": {"type": "string"}},
+    handler=_file_info,
+)
+MOVE_FILE = Tool(
+    name="move_file",
+    description="经用户确认后移动启动目录里的普通文件。源和目标均使用相对路径。",
+    properties={"path": {"type": "string"}, "destination": {"type": "string"}},
+    handler=_move_file,
+)
+DELETE_FILE = Tool(
+    name="delete_file",
+    description="经用户确认后永久删除启动目录里的一个普通文件。使用相对路径。",
+    properties={"path": {"type": "string"}},
+    handler=_delete_file,
+)
 
 
 class ToolRegistry:
@@ -410,6 +504,8 @@ class ToolRegistry:
         maximum = parse_wait_limit(settings[WAIT_MAX_SETTING])
         if parse_tool_enabled(SEARCH_FILES_SETTING, settings[SEARCH_FILES_SETTING]):
             tools.extend((LIST_FILES, SEARCH_TEXT))
+        if parse_tool_enabled(MANAGE_FILES_SETTING, settings[MANAGE_FILES_SETTING]):
+            tools.extend((FILE_INFO, MOVE_FILE, DELETE_FILE))
         if parse_tool_enabled(WAIT_SETTING, settings[WAIT_SETTING]):
             tools.append(
                 Tool(
@@ -439,6 +535,7 @@ class ToolRegistry:
             (READ_TEXT.name, "文本读取"),
             (LIST_FILES.name, "文件搜索"),
             (WRITE_TEXT.name, "文本写入"),
+            (FILE_INFO.name, "文件管理"),
         )
         return " · ".join(
             f"{label}：{'已启用' if name in self._tools else '已停用'}" for name, label in labels
@@ -446,7 +543,7 @@ class ToolRegistry:
 
     def run(
         self, call: ToolCall, *, wait: Callable[[int], None] = sleep,
-        approve_write: Callable[[WriteProposal], bool] | None = None,
+        approve_file: Callable[[FileProposal], bool] | None = None,
     ) -> dict[str, str]:
         """执行已注册工具，返回结果或可交给模型处理的错误。"""
         function = call["function"]
@@ -458,7 +555,7 @@ class ToolRegistry:
             arguments = json.loads(raw_arguments) if len(raw_arguments) <= tool.max_argument_chars else None
             if not isinstance(arguments, dict):
                 raise ToolError(f"工具参数必须是长度不超过 {tool.max_argument_chars} 字符的 JSON 对象。")
-            return {"result": tool.handler(arguments, ToolContext(wait, approve_write))}
+            return {"result": tool.handler(arguments, ToolContext(wait, approve_file))}
         except (ToolError, json.JSONDecodeError, RecursionError) as error:
             message = str(error) if isinstance(error, ToolError) else "工具参数不是有效的 JSON。"
             return {"error": message}

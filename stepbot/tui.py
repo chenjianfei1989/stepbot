@@ -6,10 +6,10 @@ from textual.binding import Binding
 from textual.containers import Horizontal, VerticalScroll
 from textual.widgets import Button, Static, TextArea
 
-from .chat import Conversation, TurnCancelled, TurnControl, WriteApproval
+from .chat import Conversation, TurnCancelled, TurnControl, FileApproval
 from .model import ModelError
 from .session import SessionError
-from .tools import ToolActivity, WriteProposal
+from .tools import ToolActivity, FileProposal
 
 
 class ChatApp(App[None]):
@@ -44,10 +44,10 @@ class ChatApp(App[None]):
     #composer {
         height: 6;
     }
-    #controls, #write-controls {
+    #controls, #file-controls {
         height: auto;
     }
-    #controls Button, #write-controls Button {
+    #controls Button, #file-controls Button {
         min-width: 0;
         width: 1fr;
         margin-right: 1;
@@ -65,7 +65,7 @@ class ChatApp(App[None]):
         self._profile = profile
         self._busy = False
         self._active_turn: TurnControl | None = None
-        self._write_approval: WriteApproval | None = None
+        self._file_approval: FileApproval | None = None
 
     def compose(self) -> ComposeResult:
         yield Static(self._session_label(), id="session", markup=False)
@@ -80,9 +80,9 @@ class ChatApp(App[None]):
         yield Static(self._conversation.tool_status, id="tool-activity", markup=False)
         yield Static("就绪", id="activity", markup=False)
         yield TextArea(id="composer", placeholder="输入消息，回车换行")
-        with Horizontal(id="write-controls"):
-            yield Button("确认写入", id="approve-write", variant="warning")
-            yield Button("拒绝写入", id="reject-write")
+        with Horizontal(id="file-controls"):
+            yield Button("确认操作", id="approve-file", variant="warning")
+            yield Button("拒绝操作", id="reject-file")
         with Horizontal(id="controls"):
             yield Button("发送 Ctrl+S", id="send", variant="primary")
             yield Button("停止 Esc", id="stop", disabled=True)
@@ -90,7 +90,7 @@ class ChatApp(App[None]):
             yield Button("退出 Ctrl+Q", id="quit")
 
     def on_mount(self) -> None:
-        self.query_one("#write-controls", Horizontal).display = False
+        self.query_one("#file-controls", Horizontal).display = False
         self.query_one("#history", VerticalScroll).anchor()
         self.query_one("#composer", TextArea).focus()
 
@@ -147,14 +147,14 @@ class ChatApp(App[None]):
         def show_tool(activity: ToolActivity) -> None:
             self.call_from_thread(self._show_tool, turn, activity)
 
-        def confirm_write(proposal: WriteProposal) -> bool:
-            approval = WriteApproval(proposal)
-            self.call_from_thread(self._show_write_approval, turn, approval)
+        def confirm_file(proposal: FileProposal) -> bool:
+            approval = FileApproval(proposal)
+            self.call_from_thread(self._show_file_approval, turn, approval)
             return approval.wait(turn)
 
         try:
             self._conversation.answer(
-                message, show_chunk, control=turn, on_tool=show_tool, approve_write=confirm_write
+                message, show_chunk, control=turn, on_tool=show_tool, approve_file=confirm_file
             )
         except TurnCancelled:
             return
@@ -176,34 +176,36 @@ class ChatApp(App[None]):
 
     def _finish_turn(self, turn: TurnControl, status: str) -> None:
         if self._active_turn is turn:
-            self._answer_write_approval(False)
+            self._answer_file_approval(False)
             self._active_turn = None
             self._set_activity(status)
 
-    async def _show_write_approval(self, turn: TurnControl, approval: WriteApproval) -> None:
+    async def _show_file_approval(self, turn: TurnControl, approval: FileApproval) -> None:
         if self._active_turn is not turn:
             return
-        self._write_approval = approval
+        self._file_approval = approval
         history = self.query_one("#history", VerticalScroll)
         preview = Static(approval.proposal.preview(), classes="message", markup=False)
         await history.mount(preview)
-        if self._write_approval is approval:
-            self.query_one("#activity", Static).update("请查看写入预览，然后确认或拒绝。")
-            self.query_one("#write-controls", Horizontal).display = True
+        if self._file_approval is approval:
+            self.query_one("#activity", Static).update(
+                f"请查看预览，确认或拒绝「{approval.proposal.action}」。"
+            )
+            self.query_one("#file-controls", Horizontal).display = True
 
-    def _answer_write_approval(self, approved: bool) -> None:
-        if self._write_approval is not None:
-            self._write_approval.respond(approved)
-            self._write_approval = None
-            self.query_one("#write-controls", Horizontal).display = False
+    def _answer_file_approval(self, approved: bool) -> None:
+        if self._file_approval is not None:
+            self._file_approval.respond(approved)
+            self._file_approval = None
+            self.query_one("#file-controls", Horizontal).display = False
 
-    @on(Button.Pressed, "#approve-write")
-    def approve_write(self) -> None:
-        self._answer_write_approval(True)
+    @on(Button.Pressed, "#approve-file")
+    def approve_file(self) -> None:
+        self._answer_file_approval(True)
 
-    @on(Button.Pressed, "#reject-write")
-    def reject_write(self) -> None:
-        self._answer_write_approval(False)
+    @on(Button.Pressed, "#reject-file")
+    def reject_file(self) -> None:
+        self._answer_file_approval(False)
 
     @on(Button.Pressed, "#stop")
     def stop_button(self) -> None:
