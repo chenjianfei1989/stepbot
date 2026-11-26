@@ -114,7 +114,7 @@ def _stream_content(
             yield content
         for call in delta.get("tool_calls") or ():
             if call["index"] != 0:
-                raise ModelError("当前每轮对话仅支持一次工具调用。")
+                raise ModelError("模型一次响应只能请求一个工具，请依次调用。")
             has_tool_call = True
             call_id = call.get("id") or call_id
             function = call.get("function") or {}
@@ -202,7 +202,7 @@ class ModelClient:
                     yield content
                 calls = message.get("tool_calls") or []
                 if len(calls) > 1:
-                    raise ModelError("当前每轮对话仅支持一次工具调用。")
+                    raise ModelError("模型一次响应只能请求一个工具，请依次调用。")
                 if calls or choice.get("finish_reason") == "tool_calls":
                     if not calls or choice.get("finish_reason") in ("length", "content_filter"):
                         raise ModelError("模型服务返回了不完整的工具调用。")

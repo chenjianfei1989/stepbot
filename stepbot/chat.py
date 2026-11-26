@@ -9,6 +9,8 @@ from .model import ChatMessage, ModelClient, ModelError, ModelMessage, ToolCall
 from .session import SessionStore
 from .tools import ToolActivity, ToolRegistry
 
+MAX_TOOL_CALLS = 5
+
 
 class TurnCancelled(Exception):
     """本轮回复在保存前被用户中止。"""
@@ -87,11 +89,24 @@ class Conversation:
         messages: list[ModelMessage] = [*self.history, user_message]
         definitions = self._tools.definitions()
         check_cancelled = control.check if control is not None else None
+        replies: list[str] = []
         try:
-            reply, call = self._read_reply(messages, on_chunk, check_cancelled, definitions)
-            if call is not None:
+            for tool_count in range(MAX_TOOL_CALLS + 1):
+                allow_tools = tool_count < MAX_TOOL_CALLS
+                text, call = self._read_reply(
+                    messages, on_chunk, check_cancelled, definitions, allow_tools=allow_tools
+                )
+                replies.append(text)
+                if call is None:
+                    if not text.strip():
+                        if tool_count:
+                            raise ModelError("模型服务没有根据工具结果返回文本回复。")
+                        raise ModelError("模型服务没有返回文本回复。")
+                    break
                 if not definitions:
                     raise ModelError("模型请求了工具调用，但当前未启用工具。")
+                if not allow_tools:
+                    raise ModelError(f"本轮已达到 {MAX_TOOL_CALLS} 次工具调用上限。")
                 if check_cancelled is not None:
                     check_cancelled()
                 result = self._tools.run(call)
@@ -99,28 +114,20 @@ class Conversation:
                     check_cancelled()
                 if on_tool is not None:
                     on_tool(ToolActivity(call["function"]["name"], result))
-                follow_up: list[ModelMessage] = [
-                    *messages,
-                    {"role": "assistant", "content": reply or None, "tool_calls": [call]},
-                    {
-                        "role": "tool",
-                        "tool_call_id": call["id"],
-                        "content": json.dumps(result, ensure_ascii=False),
-                    },
-                ]
-                final_text, extra_call = self._read_reply(
-                    follow_up, on_chunk, check_cancelled, definitions, allow_tools=False
+                messages.extend(
+                    (
+                        {"role": "assistant", "content": text or None, "tool_calls": [call]},
+                        {
+                            "role": "tool",
+                            "tool_call_id": call["id"],
+                            "content": json.dumps(result, ensure_ascii=False),
+                        },
+                    )
                 )
-                if extra_call is not None:
-                    raise ModelError("当前每轮对话仅支持一次工具调用。")
-                if not final_text.strip():
-                    raise ModelError("模型服务没有根据工具结果返回文本回复。")
-                reply += final_text
         except KeyboardInterrupt:
             raise TurnCancelled from None
 
-        if not reply.strip():
-            raise ModelError("模型服务没有返回文本回复。")
+        reply = "".join(replies)
         if control is not None:
             control.begin_save()
         self._sessions.append_turn(self.session_id, len(self.history) // 2 + 1, message, reply)
@@ -134,9 +141,11 @@ class Conversation:
         check_cancelled: Callable[[], None] | None,
         definitions: list[dict[str, object]],
         *,
-        allow_tools: bool = True,
+        allow_tools: bool,
     ) -> tuple[str, ToolCall | None]:
         """收集一次回复中的文本和工具调用。"""
+        if check_cancelled is not None:
+            check_cancelled()
         parts: list[str] = []
         call = None
         with closing(
