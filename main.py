@@ -7,17 +7,17 @@ from stepbot.chat import Conversation, TurnCancelled, TurnControl
 from stepbot.config import DEFAULT_PROFILE, ConfigError, configure
 from stepbot.model import ModelClient, ModelError
 from stepbot.session import SessionError, SessionStore
-from stepbot.tools import ToolRegistry
+from stepbot.tools import ToolActivity, ToolRegistry
 
 
 def _show_reply(conversation: Conversation, message: str) -> None:
     """在等待模型期间持续响应终端中断。"""
     control = TurnControl()
-    updates: Queue[str | Exception | None] = Queue()
+    updates: Queue[str | ToolActivity | Exception | None] = Queue()
 
     def receive_reply() -> None:
         try:
-            conversation.answer(message, updates.put, control=control)
+            conversation.answer(message, updates.put, control=control, on_tool=updates.put)
         except Exception as error:
             updates.put(error)
         else:
@@ -33,6 +33,12 @@ def _show_reply(conversation: Conversation, message: str) -> None:
                     return
                 if isinstance(update, Exception):
                     raise update
+                if isinstance(update, ToolActivity):
+                    if started:
+                        print(flush=True)
+                        started = False
+                    print(f"StepBot：{update}", flush=True)
+                    continue
                 if not started:
                     print("StepBot：", end="", flush=True)
                     started = True
@@ -102,8 +108,12 @@ def main() -> int:
         return 1
 
     if question is not None:
+        if tools.calculator_enabled:
+            print(f"StepBot：{conversation.tool_status}", file=sys.stderr)
         try:
-            reply = conversation.answer(question)
+            reply = conversation.answer(
+                question, on_tool=lambda activity: print(f"StepBot：{activity}", file=sys.stderr)
+            )
         except (ModelError, SessionError) as error:
             print(f"StepBot：{error}", file=sys.stderr)
             return 1
@@ -121,6 +131,7 @@ def main() -> int:
     status = "已恢复会话" if args.resume is not None else "当前会话"
     print("StepBot 已启动。输入 /new 开启新会话，输入 /exit 退出。")
     print("回复生成时按 Ctrl+C 可中止本轮。")
+    print(f"StepBot：{conversation.tool_status}")
     print(f"StepBot：{status} ID：{conversation.session_id}")
 
     while True:

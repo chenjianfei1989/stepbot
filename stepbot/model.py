@@ -1,6 +1,7 @@
 """通过兼容 Chat Completions 的接口请求模型回复。"""
 
 import json
+import re
 from collections.abc import Callable, Generator, Iterable, Iterator
 from http.client import HTTPException
 from typing import Literal, TypedDict
@@ -77,6 +78,8 @@ def _event_data(
 def _tool_call(call_id: str, name: str, arguments: str) -> ToolCall:
     if not isinstance(call_id, str) or not call_id or not isinstance(name, str) or not name:
         raise ModelError("模型服务返回了不完整的工具调用。")
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", name):
+        raise ModelError("模型服务返回了无效的工具名称。")
     if not isinstance(arguments, str):
         raise ModelError("模型服务返回了无法识别的工具参数。")
     return {"id": call_id, "type": "function", "function": {"name": name, "arguments": arguments}}

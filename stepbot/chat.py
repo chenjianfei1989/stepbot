@@ -1,12 +1,13 @@
 """供不同终端入口共用的会话与问答逻辑。"""
 
+import json
 from collections.abc import Callable
 from contextlib import closing
 from threading import Event, Lock
 
 from .model import ChatMessage, ModelClient, ModelError, ModelMessage, ToolCall
 from .session import SessionStore
-from .tools import ToolRegistry
+from .tools import ToolActivity, ToolRegistry
 
 
 class TurnCancelled(Exception):
@@ -66,12 +67,18 @@ class Conversation:
         self.session_id = self._sessions.create()
         self.history.clear()
 
+    @property
+    def tool_status(self) -> str:
+        """返回当前计算器的配置状态。"""
+        return "计算器：已启用（由模型按需调用）" if self._tools.calculator_enabled else "计算器：已停用"
+
     def answer(
         self,
         message: str,
         on_chunk: Callable[[str], None] | None = None,
         *,
         control: TurnControl | None = None,
+        on_tool: Callable[[ToolActivity], None] | None = None,
     ) -> str:
         """接收完整回复并保存，接收期间可逐段通知调用方。"""
         user_message: ChatMessage = {"role": "user", "content": message}
@@ -88,10 +95,18 @@ class Conversation:
                 if check_cancelled is not None:
                     check_cancelled()
                 result = self._tools.run(call)
+                if check_cancelled is not None:
+                    check_cancelled()
+                if on_tool is not None:
+                    on_tool(ToolActivity(call["function"]["name"], result))
                 follow_up: list[ModelMessage] = [
                     *messages,
                     {"role": "assistant", "content": reply or None, "tool_calls": [call]},
-                    {"role": "tool", "tool_call_id": call["id"], "content": result},
+                    {
+                        "role": "tool",
+                        "tool_call_id": call["id"],
+                        "content": json.dumps(result, ensure_ascii=False),
+                    },
                 ]
                 final_text, extra_call = self._read_reply(
                     follow_up, on_chunk, check_cancelled, definitions, allow_tools=False

@@ -17,6 +17,19 @@ class ToolError(Exception):
     """向模型返回的工具名称、参数或运算错误。"""
 
 
+@dataclass(frozen=True)
+class ToolActivity:
+    """终端展示一次工具调用的结果。"""
+
+    name: str
+    outcome: dict[str, str]
+
+    def __str__(self) -> str:
+        if "error" in self.outcome:
+            return f"工具 {self.name} 执行失败：{self.outcome['error']}"
+        return f"工具 {self.name} 已执行，结果：{self.outcome['result']}"
+
+
 def _decimal(value: object) -> Decimal:
     """只接受有限长度的十进制数字字符串。"""
     if (
@@ -99,18 +112,23 @@ class ToolRegistry:
         """返回当前已启用的工具定义。"""
         return [tool.definition() for tool in self._tools.values()]
 
-    def run(self, call: ToolCall) -> str:
-        """执行已注册工具，返回模型可读取的 JSON 结果或错误。"""
+    @property
+    def calculator_enabled(self) -> bool:
+        """返回本次启动是否注册了计算器。"""
+        return CALCULATOR.name in self._tools
+
+    def run(self, call: ToolCall) -> dict[str, str]:
+        """执行已注册工具，返回结果或可交给模型处理的错误。"""
         function = call["function"]
         tool = self._tools.get(function["name"])
         if tool is None:
-            return json.dumps({"error": "该工具未注册或未启用。"}, ensure_ascii=False)
+            return {"error": "该工具未注册或未启用。"}
         raw_arguments = function["arguments"]
         try:
             arguments = json.loads(raw_arguments) if len(raw_arguments) <= 512 else None
             if not isinstance(arguments, dict):
                 raise ToolError("工具参数必须是长度不超过 512 字符的 JSON 对象。")
-            return json.dumps({"result": tool.handler(arguments)}, ensure_ascii=False)
+            return {"result": tool.handler(arguments)}
         except (ToolError, json.JSONDecodeError, RecursionError) as error:
             message = str(error) if isinstance(error, ToolError) else "工具参数不是有效的 JSON。"
-            return json.dumps({"error": message}, ensure_ascii=False)
+            return {"error": message}

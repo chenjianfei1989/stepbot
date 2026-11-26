@@ -9,6 +9,7 @@ from textual.widgets import Button, Static, TextArea
 from .chat import Conversation, TurnCancelled, TurnControl
 from .model import ModelError
 from .session import SessionError
+from .tools import ToolActivity
 
 
 class ChatApp(App[None]):
@@ -35,7 +36,7 @@ class ChatApp(App[None]):
     .user {
         background: $panel;
     }
-    #activity {
+    #activity, #tool-activity {
         height: auto;
         padding: 0 1;
         color: $text-muted;
@@ -75,6 +76,7 @@ class ChatApp(App[None]):
                     classes=f"message {message['role']}",
                     markup=False,
                 )
+        yield Static(self._conversation.tool_status, id="tool-activity", markup=False)
         yield Static("就绪", id="activity", markup=False)
         yield TextArea(id="composer", placeholder="输入消息，回车换行")
         with Horizontal(id="controls"):
@@ -119,6 +121,7 @@ class ChatApp(App[None]):
         turn = TurnControl()
         self._active_turn = turn
         self._set_activity("模型正在生成回复…", busy=True)
+        self.query_one("#tool-activity", Static).update(self._conversation.tool_status)
         editor.text = ""
         editor.focus()
         response = Static("", classes="message assistant", markup=False)
@@ -136,8 +139,11 @@ class ChatApp(App[None]):
             parts.append(part)
             self.call_from_thread(self._show_chunk, turn, response, "StepBot：" + "".join(parts))
 
+        def show_tool(activity: ToolActivity) -> None:
+            self.call_from_thread(self._show_tool, turn, activity)
+
         try:
-            self._conversation.answer(message, show_chunk, control=turn)
+            self._conversation.answer(message, show_chunk, control=turn, on_tool=show_tool)
         except TurnCancelled:
             return
         except (ModelError, SessionError) as error:
@@ -149,6 +155,12 @@ class ChatApp(App[None]):
     def _show_chunk(self, turn: TurnControl, response: Static, text: str) -> None:
         if self._active_turn is turn:
             response.update(text)
+
+    def _show_tool(self, turn: TurnControl, activity: ToolActivity) -> None:
+        if self._active_turn is turn:
+            self.query_one("#tool-activity", Static).update(
+                f"{self._conversation.tool_status}\n{activity}"
+            )
 
     def _finish_turn(self, turn: TurnControl, status: str) -> None:
         if self._active_turn is turn:
@@ -190,6 +202,7 @@ class ChatApp(App[None]):
         await history.remove_children()
         history.anchor()
         self.query_one("#session", Static).update(self._session_label())
+        self.query_one("#tool-activity", Static).update(self._conversation.tool_status)
         editor = self.query_one("#composer", TextArea)
         editor.text = ""
         editor.focus()
