@@ -41,6 +41,11 @@ class TurnControl:
         if self.cancelled:
             raise TurnCancelled
 
+    def wait(self, seconds: int) -> None:
+        """等待指定时长，收到中止信号时立即结束。"""
+        if self._cancelled.wait(seconds):
+            raise TurnCancelled
+
     def begin_save(self) -> None:
         """确认本轮仍可保存，并结束可取消阶段。"""
         with self._lock:
@@ -71,8 +76,8 @@ class Conversation:
 
     @property
     def tool_status(self) -> str:
-        """返回当前计算器的配置状态。"""
-        return "计算器：已启用（由模型按需调用）" if self._tools.calculator_enabled else "计算器：已停用"
+        """返回内置工具的配置状态。"""
+        return self._tools.status()
 
     def answer(
         self,
@@ -109,7 +114,7 @@ class Conversation:
                     raise ModelError(f"本轮已达到 {MAX_TOOL_CALLS} 次工具调用上限。")
                 if check_cancelled is not None:
                     check_cancelled()
-                result = self._tools.run(call)
+                result = self._tools.run(call, wait=control.wait) if control else self._tools.run(call)
                 if check_cancelled is not None:
                     check_cancelled()
                 if on_tool is not None:

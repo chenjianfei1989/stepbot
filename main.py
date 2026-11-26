@@ -108,7 +108,7 @@ def main() -> int:
         return 1
 
     if question is not None:
-        if tools.calculator_enabled:
+        if tools.enabled:
             print(f"StepBot：{conversation.tool_status}", file=sys.stderr)
         try:
             reply = conversation.answer(

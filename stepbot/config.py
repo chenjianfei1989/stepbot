@@ -9,6 +9,11 @@ from urllib.parse import urlsplit
 ENV_FILE = Path(__file__).resolve().parent.parent / ".env"
 DEFAULT_PROFILE = "default"
 CALCULATOR_SETTING = "STEPBOT_TOOL_CALCULATOR"
+DATETIME_SETTING = "STEPBOT_TOOL_DATETIME"
+WAIT_SETTING = "STEPBOT_TOOL_WAIT"
+WAIT_MAX_SETTING = "STEPBOT_TOOL_WAIT_MAX_SECONDS"
+TOOL_SWITCHES = (CALCULATOR_SETTING, DATETIME_SETTING, WAIT_SETTING)
+TOOL_DEFAULTS = dict.fromkeys(TOOL_SWITCHES, "false") | {WAIT_MAX_SETTING: "10"}
 DB_DEFAULTS = {
     "STEPBOT_DB_HOST": "127.0.0.1",
     "STEPBOT_DB_PORT": "3306",
@@ -97,12 +102,23 @@ def parse_db_port(value: str) -> int:
     return port
 
 
-def parse_calculator_enabled(value: str) -> bool:
-    """解析计算器开关。"""
+def parse_tool_enabled(name: str, value: str) -> bool:
+    """解析工具开关。"""
     switch = value.strip().lower()
     if switch not in ("true", "false"):
-        raise ConfigError(f"{CALCULATOR_SETTING} 必须是 true 或 false。")
+        raise ConfigError(f"{name} 必须是 true 或 false。")
     return switch == "true"
+
+
+def parse_wait_limit(value: str) -> int:
+    """解析单次等待的时长上限。"""
+    try:
+        seconds = int(value)
+    except ValueError:
+        seconds = 0
+    if not 1 <= seconds <= 60:
+        raise ConfigError(f"{WAIT_MAX_SETTING} 必须是 1 到 60 之间的整数秒。")
+    return seconds
 
 
 def _save_settings(original: str | None, updates: dict[str, str]) -> None:
@@ -157,13 +173,16 @@ def configure(profile: str = DEFAULT_PROFILE) -> None:
                 "STEPBOT_DB_NAME": "MySQL 数据库名",
                 "STEPBOT_DB_USER": "MySQL 用户名",
                 CALCULATOR_SETTING: "启用计算器（true/false）",
+                DATETIME_SETTING: "启用日期时间工具（true/false）",
+                WAIT_SETTING: "启用等待工具（true/false）",
+                WAIT_MAX_SETTING: "每次等待上限（1 到 60 秒）",
             }
         )
     original = _read_env_file()
     defaults = (
         dict.fromkeys((base_name, model_name, key_name), "")
         | DB_DEFAULTS
-        | {CALCULATOR_SETTING: "false"}
+        | TOOL_DEFAULTS
     )
     current = _parse_settings(original or "", defaults)
     updates = {}
@@ -178,8 +197,10 @@ def configure(profile: str = DEFAULT_PROFILE) -> None:
             validate_api_base(value, name)
         if name == "STEPBOT_DB_PORT":
             parse_db_port(value)
-        if name == CALCULATOR_SETTING:
-            value = "true" if parse_calculator_enabled(value) else "false"
+        if name in TOOL_SWITCHES:
+            value = "true" if parse_tool_enabled(name, value) else "false"
+        if name == WAIT_MAX_SETTING:
+            value = str(parse_wait_limit(value))
         updates[name] = value
 
     if not current[key_name]:
