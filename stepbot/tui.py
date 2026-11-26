@@ -79,7 +79,7 @@ class ChatApp(App[None]):
                 )
         yield Static(self._conversation.tool_status, id="tool-activity", markup=False)
         yield Static("就绪", id="activity", markup=False)
-        yield TextArea(id="composer", placeholder="输入消息，回车换行")
+        yield TextArea(id="composer", placeholder="回车换行，/history 查看历史，/trim N 裁剪上下文")
         with Horizontal(id="file-controls"):
             yield Button("确认操作", id="approve-file", variant="warning")
             yield Button("拒绝操作", id="reject-file")
@@ -121,6 +121,12 @@ class ChatApp(App[None]):
             return
         if command == "/exit":
             self.action_close_chat()
+            return
+
+        history_status = self._conversation.history_command(command)
+        if history_status is not None:
+            editor.text = ""
+            self._set_activity(history_status)
             return
 
         turn = TurnControl()

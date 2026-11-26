@@ -82,6 +82,7 @@ class Conversation:
         self._model = model
         self._sessions = sessions
         self._tools = tools
+        self._context_start = 0
         if resume is None:
             self.session_id = sessions.create()
             self.history: list[ChatMessage] = []
@@ -93,6 +94,31 @@ class Conversation:
         """创建独立的会话，清空当前上下文。"""
         self.session_id = self._sessions.create()
         self.history.clear()
+        self._context_start = 0
+
+    def history_command(self, command: str) -> str | None:
+        """查看或裁剪本次运行发给模型的历史上下文。"""
+        words = command.split(maxsplit=1)
+        if not words:
+            return None
+        if words[0] == "/history":
+            if len(words) != 1:
+                return "用法：/history"
+        elif words[0] == "/trim":
+            count = words[1] if len(words) == 2 else ""
+            if not count.isascii() or not count.isdecimal():
+                return "用法：/trim N，N 为要保留的最近轮数，0 表示清空上下文。"
+            try:
+                keep = int(count)
+            except ValueError:
+                return "保留轮数过大。"
+            self._context_start = max(self._context_start, len(self.history) - keep * 2)
+        else:
+            return None
+
+        saved_turns = len(self.history) // 2
+        context_turns = (len(self.history) - self._context_start) // 2
+        return f"已保存 {saved_turns} 轮对话，当前模型上下文保留 {context_turns} 轮。"
 
     @property
     def tool_status(self) -> str:
@@ -112,7 +138,7 @@ class Conversation:
         user_message: ChatMessage = {"role": "user", "content": message}
         if control is not None:
             control.check()
-        messages: list[ModelMessage] = [*self.history, user_message]
+        messages: list[ModelMessage] = [*self.history[self._context_start :], user_message]
         definitions = self._tools.definitions()
         check_cancelled = control.check if control is not None else None
         replies: list[str] = []

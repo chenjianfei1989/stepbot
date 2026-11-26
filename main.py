@@ -149,6 +149,7 @@ def main() -> int:
     status = "已恢复会话" if args.resume is not None else "当前会话"
     print("StepBot 已启动。输入 /new 开启新会话，输入 /exit 退出。")
     print("回复生成时按 Ctrl+C 可中止本轮。")
+    print("输入 /history 查看历史大小，输入 /trim N 保留最近 N 轮上下文。")
     print(f"StepBot：{conversation.tool_status}")
     print(f"StepBot：{status} ID：{conversation.session_id}")
 
@@ -161,6 +162,10 @@ def main() -> int:
             if command == "/new":
                 conversation.start_new()
                 print(f"StepBot：已开启新会话，ID：{conversation.session_id}")
+                continue
+            history_status = conversation.history_command(command)
+            if history_status is not None:
+                print(f"StepBot：{history_status}")
                 continue
             _show_reply(conversation, message)
         except TurnCancelled:
