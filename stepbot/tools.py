@@ -20,6 +20,8 @@ from time import sleep
 from .config import (
     CALCULATOR_SETTING,
     DATETIME_SETTING,
+    DEFAULT_PROFILE,
+    HELP_TOOLS_SETTING,
     MANAGE_FILES_SETTING,
     PATCH_FILE_SETTING,
     READ_FILE_SETTING,
@@ -28,14 +30,16 @@ from .config import (
     WAIT_MAX_SETTING,
     WAIT_SETTING,
     WRITE_FILE_SETTING,
+    model_config_names,
     parse_tool_enabled,
     parse_wait_limit,
     read_settings,
 )
-from .model import ToolCall
+from .model import REQUEST_TIMEOUT, ToolCall
 
 OPERATIONS = {"add": add, "subtract": sub, "multiply": mul, "divide": truediv}
 WORKSPACE_ROOT = Path.cwd().resolve()
+DOCS_ROOT = Path(__file__).resolve().parent.parent / "docs"
 MAX_TEXT_BYTES = 64 * 1024
 MAX_SCAN_ENTRIES = 2000
 MAX_SEARCH_RESULTS = 50
@@ -74,9 +78,9 @@ class ToolActivity:
     def __str__(self) -> str:
         if "error" in self.outcome:
             return f"工具 {self.name} 执行失败：{self.outcome['error']}"
-        if self.name == READ_TEXT.name:
+        if self.name in (READ_TEXT.name, READ_DOCS.name):
             return f"工具 {self.name} 已读取文本（{len(self.outcome['result'])} 字符）"
-        if self.name in (LIST_FILES.name, SEARCH_TEXT.name):
+        if self.name in (LIST_FILES.name, SEARCH_TEXT.name, SEARCH_DOCS.name):
             return f"工具 {self.name} 已完成，返回 {len(json.loads(self.outcome['result'])['matches'])} 条结果"
         return f"工具 {self.name} 已执行，结果：{self.outcome['result']}"
 
@@ -258,6 +262,57 @@ def _is_direct_path(path: Path) -> bool:
         return path.resolve() == path
     except (OSError, RuntimeError):
         return False
+
+
+def _help_documents() -> dict[str, Path]:
+    """发现随项目发布的 Markdown 帮助文档。"""
+    if not _is_direct_path(DOCS_ROOT):
+        raise ToolError("无法访问 StepBot 自带的帮助文档。")
+    return {
+        path.name: path
+        for path in sorted(DOCS_ROOT.glob("*.md"))
+        if _is_direct_path(path) and path.is_file()
+    }
+
+
+def _read_docs(arguments: dict[str, object], _context: ToolContext) -> str:
+    """列出帮助文件，或读取指定帮助的全文。"""
+    if arguments.keys() - {"path"}:
+        raise ToolError("只支持 path 参数。")
+    documents = _help_documents()
+    if "path" not in arguments:
+        return json.dumps({"documents": list(documents)}, ensure_ascii=False)
+    filename = arguments["path"]
+    if not isinstance(filename, str) or filename not in documents:
+        raise ToolError("找不到该帮助文件。可先调用 read_docs 列出可读取的文档。")
+    return _read_utf8(documents[filename])
+
+
+def _search_docs(arguments: dict[str, object], _context: ToolContext) -> str:
+    """在帮助文档中搜索关键词，返回文件名、行号和摘要。"""
+    query = arguments.get("query")
+    if arguments.keys() != {"query"} or not isinstance(query, str) or not query.strip():
+        raise ToolError("请提供非空的帮助搜索关键词 query。")
+    matches = []
+    keyword = query.strip().casefold()
+    for name, path in _help_documents().items():
+        for number, line in enumerate(_read_utf8(path).splitlines(), 1):
+            offset = line.casefold().find(keyword)
+            if offset >= 0:
+                if len(matches) == MAX_SEARCH_RESULTS:
+                    return json.dumps({"matches": matches, "truncated": True}, ensure_ascii=False)
+                start = max(offset - 40, 0)
+                matches.append({"path": name, "line": number, "text": line[start : start + 180]})
+    return json.dumps({"matches": matches, "truncated": False}, ensure_ascii=False)
+
+
+def _get_settings(
+    arguments: dict[str, object], _context: ToolContext, *, settings: dict[str, object]
+) -> str:
+    """返回预先选定的公开运行设置。"""
+    if arguments:
+        raise ToolError("运行设置查询不接受参数。")
+    return json.dumps(settings, ensure_ascii=False)
 
 
 FileVersion = tuple[int, int, int, int, int]
@@ -572,6 +627,22 @@ DELETE_FILE = Tool(
 )
 
 
+READ_DOCS = Tool(
+    name="read_docs",
+    description="列出 StepBot 自带的 Markdown 帮助文档，或通过文件名读取其中一份。",
+    properties={"path": {"type": "string", "description": "省略时返回可读文档清单。"}},
+    handler=_read_docs,
+    optional_parameters=("path",),
+)
+SEARCH_DOCS = Tool(
+    name="search_docs",
+    description="搜索 StepBot 自带的帮助文档，返回匹配的文件名、行号和摘要。",
+    properties={"query": {"type": "string"}},
+    handler=_search_docs,
+)
+GET_SETTINGS_NAME = "get_settings"
+
+
 class ToolRegistry:
     """只允许调用当前已注册的内置工具。"""
 
@@ -579,7 +650,7 @@ class ToolRegistry:
         self._tools = {tool.name: tool for tool in tools}
 
     @classmethod
-    def from_env(cls) -> "ToolRegistry":
+    def from_env(cls, profile: str = DEFAULT_PROFILE) -> "ToolRegistry":
         """按照项目配置注册工具。"""
         settings = read_settings(TOOL_DEFAULTS)
         tools = [
@@ -607,6 +678,23 @@ class ToolRegistry:
                     handler=partial(_wait_seconds, maximum=maximum),
                 )
             )
+        if parse_tool_enabled(HELP_TOOLS_SETTING, settings[HELP_TOOLS_SETTING]):
+            tools.extend((READ_DOCS, SEARCH_DOCS))
+            _, model_setting, _ = model_config_names(profile)
+            public_settings: dict[str, object] = {
+                "profile": profile,
+                "model": read_settings({model_setting: ""})[model_setting].strip(),
+                "enabled_tools": sorted([tool.name for tool in tools] + [GET_SETTINGS_NAME]),
+                "model_request_timeout_seconds": REQUEST_TIMEOUT,
+            }
+            if any(tool.name == WAIT_TOOL_NAME for tool in tools):
+                public_settings["wait_max_seconds"] = maximum
+            tools.append(Tool(
+                name=GET_SETTINGS_NAME,
+                description="查询当前模型配置名称、模型 ID、已启用工具及公开的运行设置。",
+                properties={},
+                handler=partial(_get_settings, settings=public_settings),
+            ))
         return cls(*tools)
 
     def definitions(self) -> list[dict[str, object]]:
@@ -629,6 +717,7 @@ class ToolRegistry:
             (WRITE_TEXT.name, "文本写入"),
             (FILE_INFO.name, "文件管理"),
             (PATCH_TEXT.name, "补丁编辑"),
+            (GET_SETTINGS_NAME, "设置与帮助"),
         )
         return " · ".join(
             f"{label}：{'已启用' if name in self._tools else '已停用'}" for name, label in labels

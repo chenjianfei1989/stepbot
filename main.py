@@ -119,7 +119,7 @@ def main() -> int:
 
     try:
         model = ModelClient.from_env(args.profile)
-        tools = ToolRegistry.from_env()
+        tools = ToolRegistry.from_env(args.profile)
         conversation = Conversation(model, SessionStore(), args.resume, tools)
     except (ConfigError, ModelError, SessionError) as error:
         print(f"StepBot：{error}", file=sys.stdout if question is None else sys.stderr)
