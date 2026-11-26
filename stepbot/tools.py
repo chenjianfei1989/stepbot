@@ -8,11 +8,13 @@ from datetime import datetime
 from decimal import Decimal, localcontext
 from functools import partial
 from operator import add, mul, sub, truediv
+from pathlib import Path
 from time import sleep
 
 from .config import (
     CALCULATOR_SETTING,
     DATETIME_SETTING,
+    READ_FILE_SETTING,
     TOOL_DEFAULTS,
     WAIT_MAX_SETTING,
     WAIT_SETTING,
@@ -23,6 +25,8 @@ from .config import (
 from .model import ToolCall
 
 OPERATIONS = {"add": add, "subtract": sub, "multiply": mul, "divide": truediv}
+WORKSPACE_ROOT = Path(__file__).resolve().parent.parent / "workspace"
+MAX_TEXT_BYTES = 64 * 1024
 
 
 class ToolError(Exception):
@@ -39,6 +43,8 @@ class ToolActivity:
     def __str__(self) -> str:
         if "error" in self.outcome:
             return f"工具 {self.name} 执行失败：{self.outcome['error']}"
+        if self.name == READ_TEXT.name:
+            return f"工具 {self.name} 已读取文本（{len(self.outcome['result'])} 字符）"
         return f"工具 {self.name} 已执行，结果：{self.outcome['result']}"
 
 
@@ -88,6 +94,50 @@ def _wait_seconds(
     return f"已等待 {seconds} 秒。"
 
 
+def _read_text(arguments: dict[str, object], _wait: Callable[[int], None]) -> str:
+    """只读取工作区中的普通 UTF-8 文本，支持指定行范围。"""
+    if arguments.keys() - {"path", "start_line", "end_line"}:
+        raise ToolError("只支持 path、start_line 和 end_line 参数。")
+    path = arguments.get("path")
+    if not isinstance(path, str) or not path.strip() or ":" in path or "\x00" in path:
+        raise ToolError("请提供相对于 workspace 目录的文件路径。")
+    relative = Path(path.replace("\\", "/"))
+    if relative.anchor or ".." in relative.parts or any(Path(part).is_reserved() for part in relative.parts):
+        raise ToolError("只允许读取 workspace 目录中的文件。")
+
+    start = arguments.get("start_line", 1)
+    end = arguments.get("end_line")
+    if type(start) is not int or start < 1:
+        raise ToolError("起始行必须是从 1 开始的整数。")
+    if "end_line" in arguments and (type(end) is not int or end < start):
+        raise ToolError("结束行必须是大于或等于起始行的整数。")
+
+    try:
+        target = (WORKSPACE_ROOT / relative).resolve()
+        if not target.is_relative_to(WORKSPACE_ROOT):
+            raise ToolError("只允许读取 workspace 目录中的文件。")
+        if not target.is_file():
+            raise ToolError("找不到指定的普通文件。")
+        with target.open("rb") as stream:
+            data = stream.read(MAX_TEXT_BYTES + 1)
+    except (OSError, RuntimeError):
+        raise ToolError("无法读取工作区文件，请检查路径和权限。") from None
+    if len(data) > MAX_TEXT_BYTES:
+        raise ToolError("单个文本文件最多支持 64 KiB。")
+    try:
+        text = data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        raise ToolError("文件必须采用 UTF-8 编码。") from None
+    if "\x00" in text:
+        raise ToolError("文件必须是普通文本。")
+    if "start_line" not in arguments and "end_line" not in arguments:
+        return text
+    lines = text.splitlines(keepends=True)
+    if start > len(lines):
+        raise ToolError("起始行超出文件行数。")
+    return "".join(lines[start - 1 : end])
+
+
 @dataclass(frozen=True)
 class Tool:
     """工具公开的名称、参数定义和本地处理函数。"""
@@ -96,6 +146,7 @@ class Tool:
     description: str
     properties: dict[str, object]
     handler: Callable[[dict[str, object], Callable[[int], None]], str]
+    optional_parameters: tuple[str, ...] = ()
 
     def definition(self) -> dict[str, object]:
         """生成发给 Chat Completions 的工具定义。"""
@@ -107,7 +158,7 @@ class Tool:
                 "parameters": {
                     "type": "object",
                     "properties": self.properties,
-                    "required": list(self.properties),
+                    "required": [name for name in self.properties if name not in self.optional_parameters],
                     "additionalProperties": False,
                 },
             },
@@ -131,6 +182,17 @@ CURRENT_DATETIME = Tool(
     handler=_current_datetime,
 )
 WAIT_TOOL_NAME = "wait"
+READ_TEXT = Tool(
+    name="read_text_file",
+    description="读取 workspace 目录中的 UTF-8 文本。path 使用相对路径，可指定从 1 开始的行范围，包含结束行。",
+    properties={
+        "path": {"type": "string", "description": "相对于 workspace 的文件路径。"},
+        "start_line": {"type": "integer", "minimum": 1},
+        "end_line": {"type": "integer", "minimum": 1},
+    },
+    handler=_read_text,
+    optional_parameters=("start_line", "end_line"),
+)
 
 
 class ToolRegistry:
@@ -145,7 +207,11 @@ class ToolRegistry:
         settings = read_settings(TOOL_DEFAULTS)
         tools = [
             tool
-            for name, tool in ((CALCULATOR_SETTING, CALCULATOR), (DATETIME_SETTING, CURRENT_DATETIME))
+            for name, tool in (
+                (CALCULATOR_SETTING, CALCULATOR),
+                (DATETIME_SETTING, CURRENT_DATETIME),
+                (READ_FILE_SETTING, READ_TEXT),
+            )
             if parse_tool_enabled(name, settings[name])
         ]
         maximum = parse_wait_limit(settings[WAIT_MAX_SETTING])
@@ -175,6 +241,7 @@ class ToolRegistry:
             (CALCULATOR.name, "计算器"),
             (CURRENT_DATETIME.name, "日期时间"),
             (WAIT_TOOL_NAME, "等待"),
+            (READ_TEXT.name, "文本读取"),
         )
         return " · ".join(
             f"{label}：{'已启用' if name in self._tools else '已停用'}" for name, label in labels
