@@ -4,8 +4,9 @@ from collections.abc import Callable
 from contextlib import closing
 from threading import Event, Lock
 
-from .model import ChatMessage, ModelClient, ModelError
+from .model import ChatMessage, ModelClient, ModelError, ModelMessage, ToolCall
 from .session import SessionStore
+from .tools import ToolRegistry
 
 
 class TurnCancelled(Exception):
@@ -47,9 +48,12 @@ class TurnControl:
 class Conversation:
     """维护当前会话的上下文并保存已完成的问答。"""
 
-    def __init__(self, model: ModelClient, sessions: SessionStore, resume: str | None) -> None:
+    def __init__(
+        self, model: ModelClient, sessions: SessionStore, resume: str | None, tools: ToolRegistry
+    ) -> None:
         self._model = model
         self._sessions = sessions
+        self._tools = tools
         if resume is None:
             self.session_id = sessions.create()
             self.history: list[ChatMessage] = []
@@ -73,25 +77,33 @@ class Conversation:
         user_message: ChatMessage = {"role": "user", "content": message}
         if control is not None:
             control.check()
-        messages = [*self.history, user_message]
-        parts: list[str] = []
+        messages: list[ModelMessage] = [*self.history, user_message]
+        definitions = self._tools.definitions()
+        check_cancelled = control.check if control is not None else None
         try:
-            with closing(
-                self._model.stream_reply(
-                    messages, check_cancelled=control.check if control is not None else None
+            reply, call = self._read_reply(messages, on_chunk, check_cancelled, definitions)
+            if call is not None:
+                if not definitions:
+                    raise ModelError("模型请求了工具调用，但当前未启用工具。")
+                if check_cancelled is not None:
+                    check_cancelled()
+                result = self._tools.run(call)
+                follow_up: list[ModelMessage] = [
+                    *messages,
+                    {"role": "assistant", "content": reply or None, "tool_calls": [call]},
+                    {"role": "tool", "tool_call_id": call["id"], "content": result},
+                ]
+                final_text, extra_call = self._read_reply(
+                    follow_up, on_chunk, check_cancelled, definitions, allow_tools=False
                 )
-            ) as stream:
-                for part in stream:
-                    if control is not None:
-                        control.check()
-                    if part:
-                        parts.append(part)
-                        if on_chunk is not None:
-                            on_chunk(part)
+                if extra_call is not None:
+                    raise ModelError("当前每轮对话仅支持一次工具调用。")
+                if not final_text.strip():
+                    raise ModelError("模型服务没有根据工具结果返回文本回复。")
+                reply += final_text
         except KeyboardInterrupt:
             raise TurnCancelled from None
 
-        reply = "".join(parts)
         if not reply.strip():
             raise ModelError("模型服务没有返回文本回复。")
         if control is not None:
@@ -99,3 +111,32 @@ class Conversation:
         self._sessions.append_turn(self.session_id, len(self.history) // 2 + 1, message, reply)
         self.history.extend((user_message, {"role": "assistant", "content": reply}))
         return reply
+
+    def _read_reply(
+        self,
+        messages: list[ModelMessage],
+        on_chunk: Callable[[str], None] | None,
+        check_cancelled: Callable[[], None] | None,
+        definitions: list[dict[str, object]],
+        *,
+        allow_tools: bool = True,
+    ) -> tuple[str, ToolCall | None]:
+        """收集一次回复中的文本和工具调用。"""
+        parts: list[str] = []
+        call = None
+        with closing(
+            self._model.stream_reply(
+                messages, check_cancelled=check_cancelled, tools=definitions, allow_tools=allow_tools
+            )
+        ) as stream:
+            for item in stream:
+                if check_cancelled is not None:
+                    check_cancelled()
+                if isinstance(item, str):
+                    if item:
+                        parts.append(item)
+                        if on_chunk is not None:
+                            on_chunk(item)
+                else:
+                    call = item
+        return "".join(parts), call

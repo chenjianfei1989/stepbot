@@ -19,6 +19,40 @@ class ChatMessage(TypedDict):
     content: str
 
 
+class ToolFunction(TypedDict):
+    """模型指定的函数名称与 JSON 参数。"""
+
+    name: str
+    arguments: str
+
+
+class ToolCall(TypedDict):
+    """模型发起的一次完整工具调用。"""
+
+    id: str
+    type: Literal["function"]
+    function: ToolFunction
+
+
+class AssistantToolMessage(TypedDict):
+    """将原始工具调用带回模型的助手消息。"""
+
+    role: Literal["assistant"]
+    content: str | None
+    tool_calls: list[ToolCall]
+
+
+class ToolResultMessage(TypedDict):
+    """与工具调用 ID 对应的执行结果。"""
+
+    role: Literal["tool"]
+    tool_call_id: str
+    content: str
+
+
+ModelMessage = ChatMessage | AssistantToolMessage | ToolResultMessage
+
+
 class ModelError(Exception):
     """模型配置或请求失败时可显示给用户的错误。"""
 
@@ -40,14 +74,28 @@ def _event_data(
             fields.append(line[5:].removeprefix(" "))
 
 
+def _tool_call(call_id: str, name: str, arguments: str) -> ToolCall:
+    if not isinstance(call_id, str) or not call_id or not isinstance(name, str) or not name:
+        raise ModelError("模型服务返回了不完整的工具调用。")
+    if not isinstance(arguments, str):
+        raise ModelError("模型服务返回了无法识别的工具参数。")
+    return {"id": call_id, "type": "function", "function": {"name": name, "arguments": arguments}}
+
+
 def _stream_content(
     lines: Iterable[bytes], check_cancelled: Callable[[], None] | None
-) -> Iterator[str]:
-    """逐段返回回复文本，缺少结束标记时报告中断。"""
+) -> Iterator[str | ToolCall]:
+    """逐段返回文本，并在流结束后交付组装好的工具调用。"""
     finished = False
+    finish_reason = None
+    call_id = ""
+    function_name = ""
+    argument_parts: list[str] = []
+    has_tool_call = False
     for data in _event_data(lines, check_cancelled):
         if data == "[DONE]":
-            return
+            finished = True
+            break
         event = json.loads(data)
         if "error" in event:
             raise ModelError("模型服务在生成回复时返回错误。")
@@ -55,14 +103,29 @@ def _stream_content(
         if not choices:
             continue
         choice = choices[0]
-        content = choice["delta"].get("content")
+        delta = choice["delta"]
+        content = delta.get("content")
         if content is not None and not isinstance(content, str):
             raise ModelError("模型服务返回了无法识别的文本片段。")
         if content:
             yield content
-        finished = finished or bool(choice.get("finish_reason"))
+        for call in delta.get("tool_calls") or ():
+            if call["index"] != 0:
+                raise ModelError("当前每轮对话仅支持一次工具调用。")
+            has_tool_call = True
+            call_id = call.get("id") or call_id
+            function = call.get("function") or {}
+            function_name = function.get("name") or function_name
+            if function.get("arguments") is not None:
+                argument_parts.append(function["arguments"])
+        finish_reason = choice.get("finish_reason") or finish_reason
+        finished = finished or bool(finish_reason)
     if not finished:
         raise ModelError("模型回复在完成前中断，本轮对话未保存。")
+    if has_tool_call or finish_reason == "tool_calls":
+        if finish_reason in ("length", "content_filter"):
+            raise ModelError("模型服务在工具调用完整前停止了生成。")
+        yield _tool_call(call_id, function_name, "".join(argument_parts))
 
 
 class ModelClient:
@@ -95,10 +158,20 @@ class ModelClient:
         return cls(base_url, values[model_name], values[key_name])
 
     def stream_reply(
-        self, messages: list[ChatMessage], *, check_cancelled: Callable[[], None] | None = None
-    ) -> Generator[str, None, None]:
+        self,
+        messages: list[ModelMessage],
+        *,
+        check_cancelled: Callable[[], None] | None = None,
+        tools: list[dict[str, object]] | None = None,
+        allow_tools: bool = True,
+    ) -> Generator[str | ToolCall, None, None]:
         """发送本次会话的消息，并逐段返回模型回复。"""
         body = {"model": self._model, "messages": messages, "stream": True}
+        if tools:
+            body["tools"] = tools
+            body["tool_choice"] = "auto" if allow_tools else "none"
+            if allow_tools:
+                body["parallel_tool_calls"] = False
         request = Request(
             self._url,
             data=json.dumps(body).encode("utf-8"),
@@ -117,10 +190,21 @@ class ModelClient:
                 payload = json.load(response)
                 if "error" in payload:
                     raise ModelError("模型服务在生成回复时返回错误。")
-                content = payload["choices"][0]["message"]["content"]
-                if not isinstance(content, str):
+                choice = payload["choices"][0]
+                message = choice["message"]
+                content = message.get("content")
+                if content is not None and not isinstance(content, str):
                     raise ModelError("模型服务没有返回文本回复。")
-                yield content
+                if content:
+                    yield content
+                calls = message.get("tool_calls") or []
+                if len(calls) > 1:
+                    raise ModelError("当前每轮对话仅支持一次工具调用。")
+                if calls or choice.get("finish_reason") == "tool_calls":
+                    if not calls or choice.get("finish_reason") in ("length", "content_filter"):
+                        raise ModelError("模型服务返回了不完整的工具调用。")
+                    call = calls[0]
+                    yield _tool_call(call["id"], call["function"]["name"], call["function"]["arguments"])
         except HTTPError as error:
             error.close()
             raise ModelError(f"模型服务返回 HTTP {error.code}。") from None

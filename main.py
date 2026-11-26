@@ -7,6 +7,7 @@ from stepbot.chat import Conversation, TurnCancelled, TurnControl
 from stepbot.config import DEFAULT_PROFILE, ConfigError, configure
 from stepbot.model import ModelClient, ModelError
 from stepbot.session import SessionError, SessionStore
+from stepbot.tools import ToolRegistry
 
 
 def _show_reply(conversation: Conversation, message: str) -> None:
@@ -94,8 +95,9 @@ def main() -> int:
 
     try:
         model = ModelClient.from_env(args.profile)
-        conversation = Conversation(model, SessionStore(), args.resume)
-    except (ModelError, SessionError) as error:
+        tools = ToolRegistry.from_env()
+        conversation = Conversation(model, SessionStore(), args.resume, tools)
+    except (ConfigError, ModelError, SessionError) as error:
         print(f"StepBot：{error}", file=sys.stdout if question is None else sys.stderr)
         return 1
 

@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 
 ENV_FILE = Path(__file__).resolve().parent.parent / ".env"
 DEFAULT_PROFILE = "default"
+CALCULATOR_SETTING = "STEPBOT_TOOL_CALCULATOR"
 DB_DEFAULTS = {
     "STEPBOT_DB_HOST": "127.0.0.1",
     "STEPBOT_DB_PORT": "3306",
@@ -96,6 +97,14 @@ def parse_db_port(value: str) -> int:
     return port
 
 
+def parse_calculator_enabled(value: str) -> bool:
+    """解析计算器开关。"""
+    switch = value.strip().lower()
+    if switch not in ("true", "false"):
+        raise ConfigError(f"{CALCULATOR_SETTING} 必须是 true 或 false。")
+    return switch == "true"
+
+
 def _save_settings(original: str | None, updates: dict[str, str]) -> None:
     """更新指定配置项，保留已有凭据、注释与其余配置。"""
     pending = updates.copy()
@@ -147,10 +156,15 @@ def configure(profile: str = DEFAULT_PROFILE) -> None:
                 "STEPBOT_DB_PORT": "MySQL 端口",
                 "STEPBOT_DB_NAME": "MySQL 数据库名",
                 "STEPBOT_DB_USER": "MySQL 用户名",
+                CALCULATOR_SETTING: "启用计算器（true/false）",
             }
         )
     original = _read_env_file()
-    defaults = dict.fromkeys((base_name, model_name, key_name), "") | DB_DEFAULTS
+    defaults = (
+        dict.fromkeys((base_name, model_name, key_name), "")
+        | DB_DEFAULTS
+        | {CALCULATOR_SETTING: "false"}
+    )
     current = _parse_settings(original or "", defaults)
     updates = {}
     print("StepBot 配置向导。直接回车保留当前值或默认值。")
@@ -164,6 +178,8 @@ def configure(profile: str = DEFAULT_PROFILE) -> None:
             validate_api_base(value, name)
         if name == "STEPBOT_DB_PORT":
             parse_db_port(value)
+        if name == CALCULATOR_SETTING:
+            value = "true" if parse_calculator_enabled(value) else "false"
         updates[name] = value
 
     if not current[key_name]:
