@@ -3,11 +3,13 @@
 import json
 import os
 import re
+from codecs import BOM_UTF8
 from stat import S_ISREG
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal, localcontext
+from difflib import unified_diff
 from fnmatch import fnmatch
 from functools import partial
 from operator import add, mul, sub, truediv
@@ -19,6 +21,7 @@ from .config import (
     CALCULATOR_SETTING,
     DATETIME_SETTING,
     MANAGE_FILES_SETTING,
+    PATCH_FILE_SETTING,
     READ_FILE_SETTING,
     SEARCH_FILES_SETTING,
     TOOL_DEFAULTS,
@@ -140,8 +143,8 @@ def _workspace_path(path: object) -> Path:
     return target
 
 
-def _read_utf8(target: Path) -> str:
-    """读取有大小上限的普通 UTF-8 文件。"""
+def _read_text_bytes(target: Path) -> bytes:
+    """读取有大小上限的普通文件。"""
     try:
         if not target.is_file():
             raise ToolError("在 StepBot 启动目录中找不到该文件，请检查相对路径是否包含所需子目录。")
@@ -151,6 +154,11 @@ def _read_utf8(target: Path) -> str:
         raise ToolError("无法读取工作区文件，请检查路径和权限。") from None
     if len(data) > MAX_TEXT_BYTES:
         raise ToolError("单个文本文件最多支持 64 KiB。")
+    return data
+
+
+def _decode_utf8(data: bytes) -> str:
+    """将 UTF-8 文件数据解码为普通文本。"""
     try:
         text = data.decode("utf-8-sig")
     except UnicodeDecodeError:
@@ -158,6 +166,10 @@ def _read_utf8(target: Path) -> str:
     if "\x00" in text:
         raise ToolError("文件必须是普通文本。")
     return text
+
+
+def _read_utf8(target: Path) -> str:
+    return _decode_utf8(_read_text_bytes(target))
 
 
 def _read_text(arguments: dict[str, object], _context: ToolContext) -> str:
@@ -248,7 +260,10 @@ def _is_direct_path(path: Path) -> bool:
         return False
 
 
-def _file_version(path: Path) -> tuple[int, int, int, int, int] | None:
+FileVersion = tuple[int, int, int, int, int]
+
+
+def _file_version(path: Path) -> FileVersion | None:
     """记录待写入文件的身份和修改状态。"""
     try:
         info = path.stat()
@@ -271,7 +286,6 @@ def _write_text(arguments: dict[str, object], context: ToolContext) -> str:
     if len(data) > MAX_TEXT_BYTES:
         raise ToolError("单次写入最多支持 64 KiB。")
     target = _workspace_path(arguments["path"])
-    temporary = None
     try:
         if not target.parent.is_dir():
             raise ToolError("目标文件的父目录不存在。")
@@ -280,13 +294,23 @@ def _write_text(arguments: dict[str, object], context: ToolContext) -> str:
         _confirm_file(context, FileProposal(
             action, f"目标：{target}\n内容（JSON 字符串）\n{json.dumps(content, ensure_ascii=False)}"
         ))
-        if _workspace_path(arguments["path"]) != target or _file_version(target) != version:
-            raise ToolError("目标在确认期间发生变化，请重新发起写入。")
+    except OSError:
+        raise ToolError("无法检查目标文件，请检查目录和权限。") from None
+    _replace_text_file(arguments["path"], target, data, version)
+    return f"已写入 {target.relative_to(WORKSPACE_ROOT).as_posix()}（{len(data)} 字节）。"
+
+
+def _replace_text_file(path: object, target: Path, data: bytes, version: FileVersion | None) -> None:
+    """写入临时文件，确认目标仍匹配预览后再发布。"""
+    temporary = None
+    try:
+        if _workspace_path(path) != target or _file_version(target) != version:
+            raise ToolError("目标在确认期间发生变化，请重新发起操作。")
         with NamedTemporaryFile(dir=target.parent, prefix=".stepbot-write-", delete=False) as stream:
             temporary = Path(stream.name)
             stream.write(data)
-        if _workspace_path(arguments["path"]) != target or _file_version(target) != version:
-            raise ToolError("目标在确认期间发生变化，请重新发起写入。")
+        if _workspace_path(path) != target or _file_version(target) != version:
+            raise ToolError("目标在确认期间发生变化，请重新发起操作。")
         if version is None:
             os.link(temporary, target)
         else:
@@ -296,7 +320,63 @@ def _write_text(arguments: dict[str, object], context: ToolContext) -> str:
     finally:
         if temporary is not None:
             temporary.unlink(missing_ok=True)
-    return f"已写入 {target.relative_to(WORKSPACE_ROOT).as_posix()}（{len(data)} 字节）。"
+
+
+def _patch_preview(before: str, after: str, filename: str) -> str:
+    """生成可读的统一差异，显式标记没有末尾换行的行。"""
+    diff = unified_diff(
+        before.splitlines(keepends=True), after.splitlines(keepends=True),
+        fromfile=f"a/{filename}", tofile=f"b/{filename}",
+    )
+    lines = []
+    for line in diff:
+        text = line.rstrip("\r\n")
+        lines.append("".join(
+            char if char.isprintable() or char == "\t" else f"\\u{ord(char):04x}" for char in text
+        ))
+        if not line.endswith(("\n", "\r")):
+            lines.append("\\ 文件末尾无换行")
+    return "\n".join(lines)
+
+
+def _patch_text(arguments: dict[str, object], context: ToolContext) -> str:
+    """替换唯一匹配的旧文本，预览差异并经确认后保存。"""
+    old, new = arguments.get("old_text"), arguments.get("new_text")
+    if (
+        arguments.keys() != {"path", "old_text", "new_text"}
+        or not isinstance(old, str) or not old
+        or not isinstance(new, str) or "\x00" in new
+    ):
+        raise ToolError("请提供 path、非空的 old_text 和普通文本 new_text。")
+    path = arguments["path"]
+    target = _workspace_path(path)
+    try:
+        version = _file_version(target)
+    except OSError:
+        raise ToolError("无法检查补丁目标文件。") from None
+    if version is None:
+        raise ToolError("补丁目标文件不存在。")
+    original = _read_text_bytes(target)
+    text = _decode_utf8(original)
+    if "\r\n" in text and "\n" not in text.replace("\r\n", ""):
+        old = old.replace("\r\n", "\n").replace("\n", "\r\n")
+        new = new.replace("\r\n", "\n").replace("\n", "\r\n")
+    match = text.find(old)
+    if match < 0 or text.find(old, match + 1) >= 0:
+        raise ToolError("补丁冲突：旧文本不存在或匹配多处，请提供能唯一定位的原文。")
+    if old == new:
+        raise ToolError("补丁内容与原文相同。")
+    updated = text[:match] + new + text[match + len(old):]
+    try:
+        data = updated.encode("utf-8-sig" if original.startswith(BOM_UTF8) else "utf-8")
+    except UnicodeEncodeError:
+        raise ToolError("补丁内容必须能编码为 UTF-8。") from None
+    if len(data) > MAX_TEXT_BYTES:
+        raise ToolError("修改后的文本不得超过 64 KiB。")
+    relative = target.relative_to(WORKSPACE_ROOT).as_posix()
+    _confirm_file(context, FileProposal("应用补丁", f"目标：{target}\n{_patch_preview(text, updated, relative)}"))
+    _replace_text_file(path, target, data, version)
+    return f"已应用补丁：{relative}。"
 
 
 def _confirm_file(context: ToolContext, proposal: FileProposal) -> None:
@@ -461,6 +541,17 @@ WRITE_TEXT = Tool(
     handler=_write_text,
     max_argument_chars=6 * MAX_TEXT_BYTES + 512,
 )
+PATCH_TEXT = Tool(
+    name="patch_text_file",
+    description="在现有 UTF-8 文件中替换一处唯一匹配的原文，预览差异并经用户确认后保存。使用相对路径。",
+    properties={
+        "path": {"type": "string"},
+        "old_text": {"type": "string", "description": "能唯一定位改动的原文，包含所需上下文。"},
+        "new_text": {"type": "string", "description": "替换后的完整文本；空字符串表示移除原文。"},
+    },
+    handler=_patch_text,
+    max_argument_chars=12 * MAX_TEXT_BYTES + 512,
+)
 FILE_INFO = Tool(
     name="file_info",
     description="查询启动目录内普通文件的路径、大小和修改时间。",
@@ -498,6 +589,7 @@ class ToolRegistry:
                 (DATETIME_SETTING, CURRENT_DATETIME),
                 (READ_FILE_SETTING, READ_TEXT),
                 (WRITE_FILE_SETTING, WRITE_TEXT),
+                (PATCH_FILE_SETTING, PATCH_TEXT),
             )
             if parse_tool_enabled(name, settings[name])
         ]
@@ -536,6 +628,7 @@ class ToolRegistry:
             (LIST_FILES.name, "文件搜索"),
             (WRITE_TEXT.name, "文本写入"),
             (FILE_INFO.name, "文件管理"),
+            (PATCH_TEXT.name, "补丁编辑"),
         )
         return " · ".join(
             f"{label}：{'已启用' if name in self._tools else '已停用'}" for name, label in labels
