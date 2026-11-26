@@ -73,29 +73,7 @@ uv run python main.py --profile work
 
 ## 调用关系与数据保存
 
-```mermaid
-sequenceDiagram
-    participant UI as 普通命令行 / TUI / 单次问答
-    participant Chat as Conversation
-    participant Model as ModelClient
-    participant API as 模型服务
-    participant Store as SessionStore
-    participant DB as MySQL
-    UI->>Chat: 提交一条消息
-    Chat->>Model: 发送历史与当前消息
-    Model->>API: 请求 Chat Completions
-    loop 接收回复片段
-        API-->>Model: 返回文本片段
-        Model-->>Chat: 交付文本片段
-        Chat-->>UI: 普通命令行和 TUI 逐段显示
-    end
-    Chat->>Store: 保存完整的一轮问答
-    Store->>DB: 插入对话轮次
-    DB-->>Store: 确认保存
-    Store-->>Chat: 保存成功
-    Note over Chat: 更新内存中的会话历史
-    Chat-->>UI: 返回完整回复
-```
+![StepBot 第一阶段调用关系。普通命令行、终端交互界面和单次问答共用 Conversation，由 ModelClient 获取回复，再由 SessionStore 将完整问答保存到 MySQL。](images/phase-1-call-flow.png)
 
 | 模块 | 职责 |
 | --- | --- |
