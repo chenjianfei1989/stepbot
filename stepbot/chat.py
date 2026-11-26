@@ -4,10 +4,11 @@ import json
 from collections.abc import Callable
 from contextlib import closing
 from threading import Event, Lock
+from time import sleep
 
 from .model import ChatMessage, ModelClient, ModelError, ModelMessage, ToolCall
 from .session import SessionStore
-from .tools import ToolActivity, ToolRegistry
+from .tools import ToolActivity, ToolRegistry, WriteProposal
 
 MAX_TOOL_CALLS = 5
 
@@ -53,6 +54,25 @@ class TurnControl:
             self._saving = True
 
 
+class WriteApproval:
+    """在线程之间传递用户的确认结果。"""
+
+    def __init__(self, proposal: WriteProposal) -> None:
+        self.proposal = proposal
+        self._ready = Event()
+        self._approved = False
+
+    def respond(self, approved: bool) -> None:
+        self._approved = approved
+        self._ready.set()
+
+    def wait(self, control: TurnControl) -> bool:
+        while not self._ready.wait(0.1):
+            control.check()
+        control.check()
+        return self._approved
+
+
 class Conversation:
     """维护当前会话的上下文并保存已完成的问答。"""
 
@@ -86,6 +106,7 @@ class Conversation:
         *,
         control: TurnControl | None = None,
         on_tool: Callable[[ToolActivity], None] | None = None,
+        approve_write: Callable[[WriteProposal], bool] | None = None,
     ) -> str:
         """接收完整回复并保存，接收期间可逐段通知调用方。"""
         user_message: ChatMessage = {"role": "user", "content": message}
@@ -118,7 +139,9 @@ class Conversation:
                     if check_cancelled is not None:
                         check_cancelled()
                     if tool_count < MAX_TOOL_CALLS:
-                        result = self._tools.run(call, wait=control.wait) if control else self._tools.run(call)
+                        result = self._tools.run(
+                            call, wait=control.wait if control else sleep, approve_write=approve_write
+                        )
                         tool_count += 1
                     else:
                         result = {"error": f"本轮已达到 {MAX_TOOL_CALLS} 次工具调用上限，该请求未执行。"}

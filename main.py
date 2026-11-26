@@ -3,21 +3,28 @@ import sys
 from queue import Empty, Queue
 from threading import Thread
 
-from stepbot.chat import Conversation, TurnCancelled, TurnControl
+from stepbot.chat import Conversation, TurnCancelled, TurnControl, WriteApproval
 from stepbot.config import DEFAULT_PROFILE, ConfigError, configure
 from stepbot.model import ModelClient, ModelError
 from stepbot.session import SessionError, SessionStore
-from stepbot.tools import ToolActivity, ToolRegistry
+from stepbot.tools import ToolActivity, ToolRegistry, WriteProposal
 
 
 def _show_reply(conversation: Conversation, message: str) -> None:
     """在等待模型期间持续响应终端中断。"""
     control = TurnControl()
-    updates: Queue[str | ToolActivity | Exception | None] = Queue()
+    updates: Queue[str | ToolActivity | WriteApproval | Exception | None] = Queue()
+
+    def confirm_write(proposal: WriteProposal) -> bool:
+        approval = WriteApproval(proposal)
+        updates.put(approval)
+        return approval.wait(control)
 
     def receive_reply() -> None:
         try:
-            conversation.answer(message, updates.put, control=control, on_tool=updates.put)
+            conversation.answer(
+                message, updates.put, control=control, on_tool=updates.put, approve_write=confirm_write
+            )
         except Exception as error:
             updates.put(error)
         else:
@@ -33,6 +40,17 @@ def _show_reply(conversation: Conversation, message: str) -> None:
                     return
                 if isinstance(update, Exception):
                     raise update
+                if isinstance(update, WriteApproval):
+                    if started:
+                        print(flush=True)
+                        started = False
+                    print(update.proposal.preview(), flush=True)
+                    try:
+                        approved = input("确认写入？[y/N] ").strip().lower() == "y"
+                    except EOFError:
+                        approved = False
+                    update.respond(approved)
+                    continue
                 if isinstance(update, ToolActivity):
                     if started:
                         print(flush=True)

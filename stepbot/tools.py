@@ -3,6 +3,7 @@
 import json
 import os
 import re
+from stat import S_ISREG
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
@@ -11,6 +12,7 @@ from fnmatch import fnmatch
 from functools import partial
 from operator import add, mul, sub, truediv
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from time import sleep
 
 from .config import (
@@ -21,6 +23,7 @@ from .config import (
     TOOL_DEFAULTS,
     WAIT_MAX_SETTING,
     WAIT_SETTING,
+    WRITE_FILE_SETTING,
     parse_tool_enabled,
     parse_wait_limit,
     read_settings,
@@ -36,6 +39,27 @@ MAX_SEARCH_RESULTS = 50
 
 class ToolError(Exception):
     """向模型返回的工具名称、参数或运算错误。"""
+
+
+@dataclass(frozen=True)
+class WriteProposal:
+    """需要用户确认的准确目标和文件内容。"""
+
+    path: Path
+    content: str
+    replacing: bool
+
+    def preview(self) -> str:
+        action = "覆盖" if self.replacing else "创建"
+        return f"{action}文件 {self.path}\n内容（JSON 字符串）\n{json.dumps(self.content, ensure_ascii=False)}"
+
+
+@dataclass(frozen=True)
+class ToolContext:
+    """提供工具执行期间可用的等待和确认操作。"""
+
+    wait: Callable[[int], None]
+    approve_write: Callable[[WriteProposal], bool] | None
 
 
 @dataclass(frozen=True)
@@ -66,7 +90,7 @@ def _decimal(value: object) -> Decimal:
     return Decimal(value)
 
 
-def _calculate(arguments: dict[str, object], _wait: Callable[[int], None]) -> str:
+def _calculate(arguments: dict[str, object], _context: ToolContext) -> str:
     """执行两个数的加、减、乘或除。"""
     if arguments.keys() != {"operation", "left", "right"}:
         raise ToolError("请提供 operation、left 和 right 三个参数。")
@@ -83,7 +107,7 @@ def _calculate(arguments: dict[str, object], _wait: Callable[[int], None]) -> st
     return result.rstrip("0").rstrip(".") if "." in result else result
 
 
-def _current_datetime(arguments: dict[str, object], _wait: Callable[[int], None]) -> str:
+def _current_datetime(arguments: dict[str, object], _context: ToolContext) -> str:
     """读取运行机器的当前日期时间和时区偏移。"""
     if arguments:
         raise ToolError("日期时间工具不接受参数。")
@@ -91,13 +115,13 @@ def _current_datetime(arguments: dict[str, object], _wait: Callable[[int], None]
 
 
 def _wait_seconds(
-    arguments: dict[str, object], wait: Callable[[int], None], *, maximum: int
+    arguments: dict[str, object], context: ToolContext, *, maximum: int
 ) -> str:
     """验证时长，在限额内执行可中止的等待。"""
     seconds = arguments.get("seconds")
     if arguments.keys() != {"seconds"} or type(seconds) is not int or not 1 <= seconds <= maximum:
         raise ToolError(f"等待时长必须是 1 到 {maximum} 之间的整数秒。")
-    wait(seconds)
+    context.wait(seconds)
     return f"已等待 {seconds} 秒。"
 
 
@@ -137,7 +161,7 @@ def _read_utf8(target: Path) -> str:
     return text
 
 
-def _read_text(arguments: dict[str, object], _wait: Callable[[int], None]) -> str:
+def _read_text(arguments: dict[str, object], _context: ToolContext) -> str:
     """只读取工作区中的普通 UTF-8 文本，支持指定行范围。"""
     if arguments.keys() - {"path", "start_line", "end_line"}:
         raise ToolError("只支持 path、start_line 和 end_line 参数。")
@@ -157,7 +181,7 @@ def _read_text(arguments: dict[str, object], _wait: Callable[[int], None]) -> st
 
 
 def _find_files(
-    arguments: dict[str, object], _wait: Callable[[int], None], *, search_text: bool
+    arguments: dict[str, object], _context: ToolContext, *, search_text: bool
 ) -> str:
     """按文件名列出文件，或搜索文本并返回匹配行号。"""
     allowed = {"directory", "pattern", "query"} if search_text else {"directory", "pattern"}
@@ -225,6 +249,58 @@ def _is_direct_path(path: Path) -> bool:
         return False
 
 
+def _file_version(path: Path) -> tuple[int, int, int, int, int] | None:
+    """记录待写入文件的身份和修改状态。"""
+    try:
+        info = path.stat()
+    except FileNotFoundError:
+        return None
+    if not S_ISREG(info.st_mode):
+        raise ToolError("只能创建或覆盖普通文本文件。")
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+
+
+def _write_text(arguments: dict[str, object], context: ToolContext) -> str:
+    """确认目标与完整内容后写入 UTF-8 文本。"""
+    content = arguments.get("content")
+    if arguments.keys() != {"path", "content"} or not isinstance(content, str) or "\x00" in content:
+        raise ToolError("请提供 path 和普通文本 content。")
+    try:
+        data = content.encode("utf-8")
+    except UnicodeEncodeError:
+        raise ToolError("待写入内容必须能编码为 UTF-8。") from None
+    if len(data) > MAX_TEXT_BYTES:
+        raise ToolError("单次写入最多支持 64 KiB。")
+    target = _workspace_path(arguments["path"])
+    if context.approve_write is None:
+        raise ToolError("写入需要在普通命令行或终端界面确认。")
+
+    temporary = None
+    try:
+        if not target.parent.is_dir():
+            raise ToolError("目标文件的父目录不存在。")
+        version = _file_version(target)
+        if not context.approve_write(WriteProposal(target, content, version is not None)):
+            raise ToolError("用户已拒绝写入。")
+        if _workspace_path(arguments["path"]) != target or _file_version(target) != version:
+            raise ToolError("目标在确认期间发生变化，请重新发起写入。")
+        with NamedTemporaryFile(dir=target.parent, prefix=".stepbot-write-", delete=False) as stream:
+            temporary = Path(stream.name)
+            stream.write(data)
+        if _workspace_path(arguments["path"]) != target or _file_version(target) != version:
+            raise ToolError("目标在确认期间发生变化，请重新发起写入。")
+        if version is None:
+            os.link(temporary, target)
+        else:
+            temporary.replace(target)
+    except OSError:
+        raise ToolError("无法写入目标文件，请检查目录、文件状态和权限。") from None
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+    return f"已写入 {target.relative_to(WORKSPACE_ROOT).as_posix()}（{len(data)} 字节）。"
+
+
 @dataclass(frozen=True)
 class Tool:
     """工具公开的名称、参数定义和本地处理函数。"""
@@ -232,8 +308,9 @@ class Tool:
     name: str
     description: str
     properties: dict[str, object]
-    handler: Callable[[dict[str, object], Callable[[int], None]], str]
+    handler: Callable[[dict[str, object], ToolContext], str]
     optional_parameters: tuple[str, ...] = ()
+    max_argument_chars: int = 512
 
     def definition(self) -> dict[str, object]:
         """生成发给 Chat Completions 的工具定义。"""
@@ -301,6 +378,13 @@ SEARCH_TEXT = Tool(
     handler=partial(_find_files, search_text=True),
     optional_parameters=("directory", "pattern"),
 )
+WRITE_TEXT = Tool(
+    name="write_text_file",
+    description="请求用户确认后，在启动目录内创建或覆盖 UTF-8 文本文件。请提供相对路径及完整内容。",
+    properties={"path": {"type": "string"}, "content": {"type": "string"}},
+    handler=_write_text,
+    max_argument_chars=6 * MAX_TEXT_BYTES + 512,
+)
 
 
 class ToolRegistry:
@@ -319,6 +403,7 @@ class ToolRegistry:
                 (CALCULATOR_SETTING, CALCULATOR),
                 (DATETIME_SETTING, CURRENT_DATETIME),
                 (READ_FILE_SETTING, READ_TEXT),
+                (WRITE_FILE_SETTING, WRITE_TEXT),
             )
             if parse_tool_enabled(name, settings[name])
         ]
@@ -353,12 +438,16 @@ class ToolRegistry:
             (WAIT_TOOL_NAME, "等待"),
             (READ_TEXT.name, "文本读取"),
             (LIST_FILES.name, "文件搜索"),
+            (WRITE_TEXT.name, "文本写入"),
         )
         return " · ".join(
             f"{label}：{'已启用' if name in self._tools else '已停用'}" for name, label in labels
         )
 
-    def run(self, call: ToolCall, *, wait: Callable[[int], None] = sleep) -> dict[str, str]:
+    def run(
+        self, call: ToolCall, *, wait: Callable[[int], None] = sleep,
+        approve_write: Callable[[WriteProposal], bool] | None = None,
+    ) -> dict[str, str]:
         """执行已注册工具，返回结果或可交给模型处理的错误。"""
         function = call["function"]
         tool = self._tools.get(function["name"])
@@ -366,10 +455,10 @@ class ToolRegistry:
             return {"error": "该工具未注册或未启用。"}
         raw_arguments = function["arguments"]
         try:
-            arguments = json.loads(raw_arguments) if len(raw_arguments) <= 512 else None
+            arguments = json.loads(raw_arguments) if len(raw_arguments) <= tool.max_argument_chars else None
             if not isinstance(arguments, dict):
-                raise ToolError("工具参数必须是长度不超过 512 字符的 JSON 对象。")
-            return {"result": tool.handler(arguments, wait)}
+                raise ToolError(f"工具参数必须是长度不超过 {tool.max_argument_chars} 字符的 JSON 对象。")
+            return {"result": tool.handler(arguments, ToolContext(wait, approve_write))}
         except (ToolError, json.JSONDecodeError, RecursionError) as error:
             message = str(error) if isinstance(error, ToolError) else "工具参数不是有效的 JSON。"
             return {"error": message}
