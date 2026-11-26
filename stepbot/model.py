@@ -3,6 +3,7 @@
 import json
 import re
 from collections.abc import Callable, Generator, Iterable, Iterator
+from dataclasses import dataclass, field
 from http.client import HTTPException
 from typing import Literal, TypedDict
 from urllib.error import HTTPError, URLError
@@ -85,16 +86,22 @@ def _tool_call(call_id: str, name: str, arguments: str) -> ToolCall:
     return {"id": call_id, "type": "function", "function": {"name": name, "arguments": arguments}}
 
 
+@dataclass
+class ToolCallParts:
+    """按调用索引收集流式工具参数。"""
+
+    call_id: str = ""
+    name: str = ""
+    arguments: list[str] = field(default_factory=list)
+
+
 def _stream_content(
     lines: Iterable[bytes], check_cancelled: Callable[[], None] | None
 ) -> Iterator[str | ToolCall]:
     """逐段返回文本，并在流结束后交付组装好的工具调用。"""
     finished = False
     finish_reason = None
-    call_id = ""
-    function_name = ""
-    argument_parts: list[str] = []
-    has_tool_call = False
+    calls: dict[int, ToolCallParts] = {}
     for data in _event_data(lines, check_cancelled):
         if data == "[DONE]":
             finished = True
@@ -113,22 +120,24 @@ def _stream_content(
         if content:
             yield content
         for call in delta.get("tool_calls") or ():
-            if call["index"] != 0:
-                raise ModelError("模型一次响应只能请求一个工具，请依次调用。")
-            has_tool_call = True
-            call_id = call.get("id") or call_id
+            index = call["index"]
+            if type(index) is not int or index < 0:
+                raise ModelError("模型服务返回了无效的工具调用索引。")
+            parts = calls.setdefault(index, ToolCallParts())
+            parts.call_id = call.get("id") or parts.call_id
             function = call.get("function") or {}
-            function_name = function.get("name") or function_name
+            parts.name = function.get("name") or parts.name
             if function.get("arguments") is not None:
-                argument_parts.append(function["arguments"])
+                parts.arguments.append(function["arguments"])
         finish_reason = choice.get("finish_reason") or finish_reason
         finished = finished or bool(finish_reason)
     if not finished:
         raise ModelError("模型回复在完成前中断，本轮对话未保存。")
-    if has_tool_call or finish_reason == "tool_calls":
-        if finish_reason in ("length", "content_filter"):
+    if calls or finish_reason == "tool_calls":
+        if not calls or finish_reason in ("length", "content_filter"):
             raise ModelError("模型服务在工具调用完整前停止了生成。")
-        yield _tool_call(call_id, function_name, "".join(argument_parts))
+        for _, parts in sorted(calls.items()):
+            yield _tool_call(parts.call_id, parts.name, "".join(parts.arguments))
 
 
 class ModelClient:
@@ -201,13 +210,11 @@ class ModelClient:
                 if content:
                     yield content
                 calls = message.get("tool_calls") or []
-                if len(calls) > 1:
-                    raise ModelError("模型一次响应只能请求一个工具，请依次调用。")
                 if calls or choice.get("finish_reason") == "tool_calls":
                     if not calls or choice.get("finish_reason") in ("length", "content_filter"):
                         raise ModelError("模型服务返回了不完整的工具调用。")
-                    call = calls[0]
-                    yield _tool_call(call["id"], call["function"]["name"], call["function"]["arguments"])
+                    for call in calls:
+                        yield _tool_call(call["id"], call["function"]["name"], call["function"]["arguments"])
         except HTTPError as error:
             error.close()
             raise ModelError(f"模型服务返回 HTTP {error.code}。") from None

@@ -117,7 +117,7 @@ def _read_text(arguments: dict[str, object], _wait: Callable[[int], None]) -> st
         if not target.is_relative_to(WORKSPACE_ROOT):
             raise ToolError("只允许读取 workspace 目录中的文件。")
         if not target.is_file():
-            raise ToolError("找不到指定的普通文件。")
+            raise ToolError("在 workspace 目录中找不到该文件。请将文件放入 workspace，再提供相对于该目录的路径。")
         with target.open("rb") as stream:
             data = stream.read(MAX_TEXT_BYTES + 1)
     except (OSError, RuntimeError):
@@ -184,7 +184,10 @@ CURRENT_DATETIME = Tool(
 WAIT_TOOL_NAME = "wait"
 READ_TEXT = Tool(
     name="read_text_file",
-    description="读取 workspace 目录中的 UTF-8 文本。path 使用相对路径，可指定从 1 开始的行范围，包含结束行。",
+    description=(
+        "读取 workspace 目录中的 UTF-8 文本。path 使用相对路径，可指定从 1 开始且含结束行的行范围。"
+        "若工具报告找不到文件，请告知用户检查 workspace 中的文件位置。"
+    ),
     properties={
         "path": {"type": "string", "description": "相对于 workspace 的文件路径。"},
         "start_line": {"type": "integer", "minimum": 1},

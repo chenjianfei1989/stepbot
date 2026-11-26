@@ -95,14 +95,15 @@ class Conversation:
         definitions = self._tools.definitions()
         check_cancelled = control.check if control is not None else None
         replies: list[str] = []
+        tool_count = 0
         try:
-            for tool_count in range(MAX_TOOL_CALLS + 1):
+            while True:
                 allow_tools = tool_count < MAX_TOOL_CALLS
-                text, call = self._read_reply(
+                text, calls = self._read_reply(
                     messages, on_chunk, check_cancelled, definitions, allow_tools=allow_tools
                 )
                 replies.append(text)
-                if call is None:
+                if not calls:
                     if not text.strip():
                         if tool_count:
                             raise ModelError("模型服务没有根据工具结果返回文本回复。")
@@ -112,23 +113,26 @@ class Conversation:
                     raise ModelError("模型请求了工具调用，但当前未启用工具。")
                 if not allow_tools:
                     raise ModelError(f"本轮已达到 {MAX_TOOL_CALLS} 次工具调用上限。")
-                if check_cancelled is not None:
-                    check_cancelled()
-                result = self._tools.run(call, wait=control.wait) if control else self._tools.run(call)
-                if check_cancelled is not None:
-                    check_cancelled()
-                if on_tool is not None:
-                    on_tool(ToolActivity(call["function"]["name"], result))
-                messages.extend(
-                    (
-                        {"role": "assistant", "content": text or None, "tool_calls": [call]},
+                messages.append({"role": "assistant", "content": text or None, "tool_calls": calls})
+                for call in calls:
+                    if check_cancelled is not None:
+                        check_cancelled()
+                    if tool_count < MAX_TOOL_CALLS:
+                        result = self._tools.run(call, wait=control.wait) if control else self._tools.run(call)
+                        tool_count += 1
+                    else:
+                        result = {"error": f"本轮已达到 {MAX_TOOL_CALLS} 次工具调用上限，该请求未执行。"}
+                    if check_cancelled is not None:
+                        check_cancelled()
+                    if on_tool is not None:
+                        on_tool(ToolActivity(call["function"]["name"], result))
+                    messages.append(
                         {
                             "role": "tool",
                             "tool_call_id": call["id"],
                             "content": json.dumps(result, ensure_ascii=False),
-                        },
+                        }
                     )
-                )
         except KeyboardInterrupt:
             raise TurnCancelled from None
 
@@ -147,12 +151,12 @@ class Conversation:
         definitions: list[dict[str, object]],
         *,
         allow_tools: bool,
-    ) -> tuple[str, ToolCall | None]:
+    ) -> tuple[str, list[ToolCall]]:
         """收集一次回复中的文本和工具调用。"""
         if check_cancelled is not None:
             check_cancelled()
         parts: list[str] = []
-        call = None
+        calls: list[ToolCall] = []
         with closing(
             self._model.stream_reply(
                 messages, check_cancelled=check_cancelled, tools=definitions, allow_tools=allow_tools
@@ -167,5 +171,7 @@ class Conversation:
                         if on_chunk is not None:
                             on_chunk(item)
                 else:
-                    call = item
-        return "".join(parts), call
+                    calls.append(item)
+        if len({call["id"] for call in calls}) != len(calls):
+            raise ModelError("模型服务返回了重复的工具调用 ID。")
+        return "".join(parts), calls
