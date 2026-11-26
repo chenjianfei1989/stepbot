@@ -25,7 +25,7 @@ from .config import (
 from .model import ToolCall
 
 OPERATIONS = {"add": add, "subtract": sub, "multiply": mul, "divide": truediv}
-WORKSPACE_ROOT = Path(__file__).resolve().parent.parent / "workspace"
+WORKSPACE_ROOT = Path.cwd().resolve()
 MAX_TEXT_BYTES = 64 * 1024
 
 
@@ -100,10 +100,10 @@ def _read_text(arguments: dict[str, object], _wait: Callable[[int], None]) -> st
         raise ToolError("只支持 path、start_line 和 end_line 参数。")
     path = arguments.get("path")
     if not isinstance(path, str) or not path.strip() or ":" in path or "\x00" in path:
-        raise ToolError("请提供相对于 workspace 目录的文件路径。")
+        raise ToolError("请提供相对于 StepBot 启动目录的文件路径，例如 stepbot/chat.py。")
     relative = Path(path.replace("\\", "/"))
     if relative.anchor or ".." in relative.parts or any(Path(part).is_reserved() for part in relative.parts):
-        raise ToolError("只允许读取 workspace 目录中的文件。")
+        raise ToolError("只允许读取 StepBot 启动目录及其子目录中的文件。")
 
     start = arguments.get("start_line", 1)
     end = arguments.get("end_line")
@@ -115,9 +115,9 @@ def _read_text(arguments: dict[str, object], _wait: Callable[[int], None]) -> st
     try:
         target = (WORKSPACE_ROOT / relative).resolve()
         if not target.is_relative_to(WORKSPACE_ROOT):
-            raise ToolError("只允许读取 workspace 目录中的文件。")
+            raise ToolError("只允许读取 StepBot 启动目录及其子目录中的文件。")
         if not target.is_file():
-            raise ToolError("在 workspace 目录中找不到该文件。请将文件放入 workspace，再提供相对于该目录的路径。")
+            raise ToolError("在 StepBot 启动目录中找不到该文件，请检查相对路径是否包含所需子目录。")
         with target.open("rb") as stream:
             data = stream.read(MAX_TEXT_BYTES + 1)
     except (OSError, RuntimeError):
@@ -185,11 +185,11 @@ WAIT_TOOL_NAME = "wait"
 READ_TEXT = Tool(
     name="read_text_file",
     description=(
-        "读取 workspace 目录中的 UTF-8 文本。path 使用相对路径，可指定从 1 开始且含结束行的行范围。"
-        "若工具报告找不到文件，请告知用户检查 workspace 中的文件位置。"
+        "读取 StepBot 启动目录及其子目录中的 UTF-8 文本。path 使用相对于启动目录的路径，例如 stepbot/chat.py。"
+        "可指定从 1 开始且含结束行的行范围。若找不到文件，请告知用户检查相对路径。"
     ),
     properties={
-        "path": {"type": "string", "description": "相对于 workspace 的文件路径。"},
+        "path": {"type": "string", "description": "相对于 StepBot 启动目录的文件路径。"},
         "start_line": {"type": "integer", "minimum": 1},
         "end_line": {"type": "integer", "minimum": 1},
     },
