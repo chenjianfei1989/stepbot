@@ -144,6 +144,15 @@ class Conversation:
         check_cancelled = control.check if control is not None else None
         replies: list[str] = []
         tool_count = 0
+
+        def reserve_calls(count: int) -> bool:
+            """让普通调用和脚本子调用共用本轮的次数上限。"""
+            nonlocal tool_count
+            if tool_count + count > MAX_TOOL_CALLS:
+                return False
+            tool_count += count
+            return True
+
         try:
             while True:
                 allow_tools = tool_count < MAX_TOOL_CALLS
@@ -165,12 +174,12 @@ class Conversation:
                 for call in calls:
                     if check_cancelled is not None:
                         check_cancelled()
-                    if tool_count < MAX_TOOL_CALLS:
+                    if reserve_calls(1):
                         result = self._tools.run(
                             call, wait=control.wait if control else sleep, approve_tool=approve_tool,
                             check_cancelled=check_cancelled,
+                            reserve_calls=reserve_calls,
                         )
-                        tool_count += 1
                     else:
                         result = {"error": f"本轮已达到 {MAX_TOOL_CALLS} 次工具调用上限，该请求未执行。"}
                     if check_cancelled is not None:

@@ -15,6 +15,7 @@
 | `STEPBOT_TOOL_HELP` | `get_settings` 查询非敏感运行设置，`read_docs` 列出或读取帮助，`search_docs` 搜索帮助。 |
 | `STEPBOT_TOOL_SHELL` | `run_shell` 经过确认后运行工作区测试。 |
 | `STEPBOT_TOOL_PYTHON` | `python_info` 查看运行环境，`run_python` 经确认后执行 Python 代码。 |
+| `STEPBOT_TOOL_SCRIPT` | `run_tool_script` 按顺序组合已启用的计算和只读工具。 |
 
 每个工具开关接受三种权限。原有的 `true` 等同于 `allow`，`false` 等同于 `deny`。
 
@@ -43,3 +44,21 @@ Shell 工具接受 `python -m unittest discover -s tests` 和 `python -m pytest`
 > 请用 Python 创建 `hello.txt`，写入 `Hello, StepBot!`，并打印文件名。
 
 确认预览中的完整代码后，普通命令行输入 `y`，TUI 点击「确认操作」。每次运行从工作区 `.stepbot-runs/` 下的独立目录启动。用相对路径创建的文件会留在该目录，终端会显示路径和目录内容。进程以当前用户权限运行，代码上限为 8 KiB，运行时间上限为 30 秒，输出上限为 64 KiB。退出码、输出和生成文件的名称会返回给模型。
+
+## 用脚本组合工具
+
+在 `.env` 设置 `STEPBOT_TOOL_SCRIPT=ask`，并启用脚本要使用的工具。比如计算器已启用时，可以输入「请用组合工具脚本先算 16 乘以 9，再把结果加 5，只返回最终结果」。
+
+工具接收 JSON 形式的步骤。下面的 `from` 引用第一步的文本结果，`outputs` 只选中第二步，因此只返回 `total` 的值 `149`。
+
+```json
+{
+  "steps": [
+    {"id": "product", "tool": "calculator", "arguments": {"operation": "multiply", "left": "16", "right": "9"}},
+    {"id": "total", "tool": "calculator", "arguments": {"operation": "add", "left": {"from": "product"}, "right": "5"}}
+  ],
+  "outputs": ["total"]
+}
+```
+
+可组合的工具包括 `calculator`、`current_datetime`、`read_text_file`、`file_info` 和 `python_info`。每一步先校验是否启用，再照常走工具的审批流程。某一步失败或被拒绝时，脚本停止。脚本入口计为一次调用，脚本会在开始执行前为最多四个子步骤预留额度，与本轮其他工具共用 5 次上限。

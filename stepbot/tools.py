@@ -31,6 +31,7 @@ from .config import (
     SEARCH_FILES_SETTING,
     SHELL_SETTING,
     TOOL_DEFAULTS,
+    TOOL_SCRIPT_SETTING,
     WAIT_MAX_SETTING,
     WAIT_SETTING,
     WRITE_FILE_SETTING,
@@ -42,6 +43,7 @@ from .config import (
 from .credentials import VAULT_DIR
 from .execution import DEFAULT_OUTPUT_BYTES, DEFAULT_TIMEOUT_SECONDS, ExecutionError, run_process
 from .model import REQUEST_TIMEOUT, ToolCall
+from .tool_script import MAX_SCRIPT_ARGUMENT_CHARS, MAX_SCRIPT_STEPS, ToolScriptError, run_tool_script
 
 OPERATIONS = {"add": add, "subtract": sub, "multiply": mul, "divide": truediv}
 # 文件工具使用启动时的工作目录，内置帮助使用项目自带的 docs 目录。
@@ -76,11 +78,12 @@ class ToolProposal:
 
 @dataclass(frozen=True)
 class ToolContext:
-    """提供等待函数、工具确认回调和本轮中止检查。"""
+    """提供等待、确认、中止检查和本轮调用额度。"""
 
     wait: Callable[[int], None]
     approve_tool: Callable[[ToolProposal], bool] | None
     check_cancelled: Callable[[], None] | None = None
+    reserve_calls: Callable[[int], bool] | None = None
 
 
 @dataclass(frozen=True)
@@ -829,14 +832,80 @@ RUN_PYTHON = Tool(
     max_argument_chars=6 * MAX_PYTHON_CODE_BYTES + 512,
     previews_before_execution=True,
 )
+RUN_SCRIPT_NAME = "run_tool_script"
+SCRIPTABLE_TOOLS = frozenset({
+    CALCULATOR.name, CURRENT_DATETIME.name, FILE_INFO.name, READ_TEXT.name, PYTHON_INFO.name,
+})
 
 
 class ToolRegistry:
     """注册已启用的工具，并在执行前落实工具权限。"""
 
-    def __init__(self, *tools: Tool, ask_tools: frozenset[str] = frozenset()) -> None:
+    def __init__(
+        self, *tools: Tool, ask_tools: frozenset[str] = frozenset(), script_permission: str = "deny"
+    ) -> None:
         self._tools = {tool.name: tool for tool in tools}
-        self._ask_tools = ask_tools
+        self._ask_tools = set(ask_tools)
+        if script_permission != "deny":
+            self._tools[RUN_SCRIPT_NAME] = self._script_tool()
+            if script_permission == "ask":
+                self._ask_tools.add(RUN_SCRIPT_NAME)
+
+    def _script_tool(self) -> Tool:
+        """用本次启动已启用的工具生成脚本参数说明。"""
+        available = sorted(self._tools.keys() & SCRIPTABLE_TOOLS)
+        tool_schema = {"type": "string", "enum": available} if available else {"type": "string"}
+        return Tool(
+            name=RUN_SCRIPT_NAME,
+            description=(
+                "按顺序组合已启用的计算或只读工具。"
+                f"当前可用工具：{'、'.join(available) or '无'}。"
+                "用对象 {\"from\": \"步骤 ID\"} 引用此前步骤的文本结果。"
+            ),
+            properties={
+                "steps": {
+                    "type": "array", "minItems": 1, "maxItems": MAX_SCRIPT_STEPS,
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "id": {"type": "string"},
+                            "tool": tool_schema,
+                            "arguments": {"type": "object"},
+                        },
+                        "required": ["id", "tool", "arguments"],
+                        "additionalProperties": False,
+                    },
+                },
+                "outputs": {
+                    "type": "array", "items": {"type": "string"},
+                    "description": "要返回给用户和模型的步骤 ID。",
+                },
+            },
+            handler=self._run_script,
+            max_argument_chars=MAX_SCRIPT_ARGUMENT_CHARS,
+        )
+
+    def _run_script(self, arguments: dict[str, object], context: ToolContext) -> str:
+        """脚本只负责组合参数，子调用经过工具注册表的权限检查。"""
+        def run_step(name: str, parameters: dict[str, object]) -> dict[str, str]:
+            if context.check_cancelled is not None:
+                context.check_cancelled()
+            call: ToolCall = {
+                "id": "script-step", "type": "function",
+                "function": {"name": name, "arguments": json.dumps(parameters)},
+            }
+            return self.run(
+                call, wait=context.wait, approve_tool=context.approve_tool,
+                check_cancelled=context.check_cancelled,
+            )
+
+        try:
+            return run_tool_script(
+                arguments, available_tools=self._tools.keys() & SCRIPTABLE_TOOLS,
+                run_step=run_step, reserve_calls=context.reserve_calls,
+            )
+        except ToolScriptError as error:
+            raise ToolError(str(error)) from None
 
     @classmethod
     def from_env(cls, profile: str = DEFAULT_PROFILE) -> "ToolRegistry":
@@ -879,20 +948,23 @@ class ToolRegistry:
             if permission == "ask":
                 ask_tools.update(tool.name for tool in group)
 
+        script_permission = parse_tool_permission(TOOL_SCRIPT_SETTING, settings[TOOL_SCRIPT_SETTING])
+        registry = cls(*tools, ask_tools=frozenset(ask_tools), script_permission=script_permission)
         if settings_tool in tools:
             _, model_setting, _ = model_config_names(profile)
             public_settings.update({
                 "profile": profile,
                 "model": read_settings({model_setting: ""})[model_setting].strip(),
-                "enabled_tools": sorted(tool.name for tool in tools),
+                "enabled_tools": sorted(registry._tools),
                 "tools_requiring_approval": sorted(
-                    tool.name for tool in tools if tool.name in ask_tools or tool.previews_before_execution
+                    tool.name for tool in registry._tools.values()
+                    if tool.name in registry._ask_tools or tool.previews_before_execution
                 ),
                 "model_request_timeout_seconds": REQUEST_TIMEOUT,
             })
             if wait_tool in tools:
                 public_settings["wait_max_seconds"] = maximum
-        return cls(*tools, ask_tools=frozenset(ask_tools))
+        return registry
 
     def definitions(self) -> list[dict[str, object]]:
         """返回当前已启用的工具定义。"""
@@ -917,6 +989,7 @@ class ToolRegistry:
             (GET_SETTINGS_NAME, "设置与帮助"),
             (RUN_SHELL.name, "Shell 测试"),
             (RUN_PYTHON.name, "Python 执行"),
+            (RUN_SCRIPT_NAME, "组合工具脚本"),
         )
         states = []
         for name, label in labels:
@@ -934,6 +1007,7 @@ class ToolRegistry:
         self, call: ToolCall, *, wait: Callable[[int], None] = sleep,
         approve_tool: Callable[[ToolProposal], bool] | None = None,
         check_cancelled: Callable[[], None] | None = None,
+        reserve_calls: Callable[[int], bool] | None = None,
     ) -> dict[str, str]:
         """按名称找到已启用的工具，解析参数后返回结果或错误。"""
         function = call["function"]
@@ -941,11 +1015,16 @@ class ToolRegistry:
         if tool is None:
             return {"error": "该工具未注册或未启用。"}
         raw_arguments = function["arguments"]
+        if len(raw_arguments) > tool.max_argument_chars:
+            return {"error": f"工具参数必须是长度不超过 {tool.max_argument_chars} 字符的 JSON 对象。"}
         try:
-            arguments = json.loads(raw_arguments) if len(raw_arguments) <= tool.max_argument_chars else None
-            if not isinstance(arguments, dict):
-                raise ToolError(f"工具参数必须是长度不超过 {tool.max_argument_chars} 字符的 JSON 对象。")
-            context = ToolContext(wait, approve_tool, check_cancelled)
+            arguments = json.loads(raw_arguments)
+        except (ValueError, RecursionError):
+            return {"error": "工具参数不是有效的 JSON。"}
+        if not isinstance(arguments, dict):
+            return {"error": f"工具参数必须是长度不超过 {tool.max_argument_chars} 字符的 JSON 对象。"}
+        try:
+            context = ToolContext(wait, approve_tool, check_cancelled, reserve_calls)
             # 提供专用预览的工具会自行请求确认，避免重复询问。
             if tool.name in self._ask_tools and not tool.previews_before_execution:
                 _confirm_tool(context, ToolProposal(
@@ -953,6 +1032,7 @@ class ToolRegistry:
                     f"参数：{json.dumps(arguments, indent=2)}",
                 ))
             return {"result": tool.handler(arguments, context)}
-        except (ToolError, json.JSONDecodeError, RecursionError) as error:
-            message = str(error) if isinstance(error, ToolError) else "工具参数不是有效的 JSON。"
-            return {"error": message}
+        except ToolError as error:
+            return {"error": str(error)}
+        except RecursionError:
+            return {"error": "工具参数嵌套过深。"}
