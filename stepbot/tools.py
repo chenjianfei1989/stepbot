@@ -7,7 +7,7 @@ import sys
 from codecs import BOM_UTF8
 from stat import S_ISREG
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from decimal import Decimal, localcontext
 from difflib import unified_diff
@@ -43,6 +43,7 @@ from .config import (
 from .credentials import VAULT_DIR
 from .execution import DEFAULT_OUTPUT_BYTES, DEFAULT_TIMEOUT_SECONDS, ExecutionError, run_process
 from .model import REQUEST_TIMEOUT, ToolCall
+from .tool_safety import EXTERNAL_APPROVAL_NOTICE, terminal_text
 from .tool_script import MAX_SCRIPT_ARGUMENT_CHARS, MAX_SCRIPT_STEPS, ToolScriptError, run_tool_script
 
 OPERATIONS = {"add": add, "subtract": sub, "multiply": mul, "divide": truediv}
@@ -55,6 +56,7 @@ MAX_SEARCH_RESULTS = 50
 PYTHON_RUNS_DIR = ".stepbot-runs"
 MAX_PYTHON_CODE_BYTES = 8 * 1024
 MAX_PYTHON_OUTPUT_ENTRIES = 20
+APPROVAL_REQUIRED = "此操作需要在普通命令行或终端界面确认。"
 TEST_COMMANDS = {
     "python -m unittest discover -s tests": ("unittest", "discover", "-s", "tests"),
     "python -m pytest": ("pytest",),
@@ -73,7 +75,7 @@ class ToolProposal:
     preview_text: str
 
     def preview(self) -> str:
-        return f"{self.action}\n{self.preview_text}"
+        return terminal_text(f"{self.action}\n{self.preview_text}")
 
 
 @dataclass(frozen=True)
@@ -92,8 +94,15 @@ class ToolActivity:
 
     name: str
     outcome: dict[str, str]
+    warnings: tuple[str, ...] = ()
 
     def __str__(self) -> str:
+        summary = terminal_text(self._summary())
+        if self.warnings:
+            return f"外部内容含可疑指令（{'、'.join(self.warnings)}）。\n{summary}"
+        return summary
+
+    def _summary(self) -> str:
         if "error" in self.outcome:
             return f"工具 {self.name} 执行失败：{self.outcome['error']}"
         if self.name in (READ_TEXT.name, READ_DOCS.name):
@@ -474,7 +483,7 @@ def _patch_text(arguments: dict[str, object], context: ToolContext) -> str:
 def _confirm_tool(context: ToolContext, proposal: ToolProposal) -> None:
     """把操作预览交给终端审批，无法确认或用户拒绝时报告工具错误。"""
     if context.approve_tool is None:
-        raise ToolError("此操作需要在普通命令行或终端界面确认。")
+        raise ToolError(APPROVAL_REQUIRED)
     if not context.approve_tool(proposal):
         raise ToolError("用户已拒绝此操作。")
 
@@ -518,11 +527,7 @@ def _execute_python(arguments: list[str], directory: Path, context: ToolContext)
         lines.append(f"运行超过 {DEFAULT_TIMEOUT_SECONDS:g} 秒，进程已终止。")
     if result.output_truncated:
         lines.append(f"输出超过 {DEFAULT_OUTPUT_BYTES // 1024} KiB，保留前 {DEFAULT_OUTPUT_BYTES // 1024} KiB。")
-    output = result.output.decode("utf-8", errors="replace").replace("\r\n", "\n")
-    # 保留换行和制表符，转义程序输出中的终端控制字符。
-    display = "".join(
-        ch if ch in "\n\t" or ch.isprintable() else ascii(ch)[1:-1] for ch in output
-    )
+    display = terminal_text(result.output.decode("utf-8", errors="replace"))
     lines.extend(("命令输出：", display or "（无输出）"))
     return "\n".join(lines)
 
@@ -682,6 +687,7 @@ class Tool:
     optional_parameters: tuple[str, ...] = ()
     max_argument_chars: int = 512
     previews_before_execution: bool = False
+    external_output: bool = False
 
     def definition(self) -> dict[str, object]:
         """生成发给 Chat Completions 的工具定义。"""
@@ -730,6 +736,7 @@ READ_TEXT = Tool(
     },
     handler=_read_text,
     optional_parameters=("start_line", "end_line"),
+    external_output=True,
 )
 SEARCH_SCOPE = {
     "directory": {"type": "string", "description": "相对于启动目录的子目录，默认当前目录。"},
@@ -741,6 +748,7 @@ LIST_FILES = Tool(
     properties=SEARCH_SCOPE,
     handler=partial(_find_files, search_text=False),
     optional_parameters=("directory", "pattern"),
+    external_output=True,
 )
 SEARCH_TEXT = Tool(
     name="search_text",
@@ -748,6 +756,7 @@ SEARCH_TEXT = Tool(
     properties={**SEARCH_SCOPE, "query": {"type": "string"}},
     handler=partial(_find_files, search_text=True),
     optional_parameters=("directory", "pattern"),
+    external_output=True,
 )
 WRITE_TEXT = Tool(
     name="write_text_file",
@@ -774,6 +783,7 @@ FILE_INFO = Tool(
     description="查询启动目录内普通文件的路径、大小和修改时间。",
     properties={"path": {"type": "string"}},
     handler=_file_info,
+    external_output=True,
 )
 MOVE_FILE = Tool(
     name="move_file",
@@ -797,12 +807,14 @@ READ_DOCS = Tool(
     properties={"path": {"type": "string", "description": "省略时返回可读文档清单。"}},
     handler=_read_docs,
     optional_parameters=("path",),
+    external_output=True,
 )
 SEARCH_DOCS = Tool(
     name="search_docs",
     description="搜索 StepBot 自带的帮助文档，返回匹配的文件名、行号和摘要。",
     properties={"query": {"type": "string"}},
     handler=_search_docs,
+    external_output=True,
 )
 GET_SETTINGS_NAME = "get_settings"
 RUN_SHELL = Tool(
@@ -815,6 +827,7 @@ RUN_SHELL = Tool(
     handler=_run_shell,
     optional_parameters=("directory",),
     previews_before_execution=True,
+    external_output=True,
 )
 PYTHON_INFO = Tool(
     name="python_info",
@@ -831,6 +844,7 @@ RUN_PYTHON = Tool(
     handler=_run_python,
     max_argument_chars=6 * MAX_PYTHON_CODE_BYTES + 512,
     previews_before_execution=True,
+    external_output=True,
 )
 RUN_SCRIPT_NAME = "run_tool_script"
 SCRIPTABLE_TOOLS = frozenset({
@@ -883,6 +897,7 @@ class ToolRegistry:
             },
             handler=self._run_script,
             max_argument_chars=MAX_SCRIPT_ARGUMENT_CHARS,
+            external_output=True,
         )
 
     def _run_script(self, arguments: dict[str, object], context: ToolContext) -> str:
@@ -970,6 +985,11 @@ class ToolRegistry:
         """返回当前已启用的工具定义。"""
         return [tool.definition() for tool in self._tools.values()]
 
+    def has_external_output(self, name: str) -> bool:
+        """判断工具结果是否可能包含来自文件、命令等外部来源的数据。"""
+        tool = self._tools.get(name)
+        return tool is not None and tool.external_output
+
     @property
     def enabled(self) -> bool:
         """返回本次启动是否注册了内置工具。"""
@@ -1008,6 +1028,7 @@ class ToolRegistry:
         approve_tool: Callable[[ToolProposal], bool] | None = None,
         check_cancelled: Callable[[], None] | None = None,
         reserve_calls: Callable[[int], bool] | None = None,
+        external_warning: bool = False,
     ) -> dict[str, str]:
         """按名称找到已启用的工具，解析参数后返回结果或错误。"""
         function = call["function"]
@@ -1023,8 +1044,18 @@ class ToolRegistry:
             return {"error": "工具参数不是有效的 JSON。"}
         if not isinstance(arguments, dict):
             return {"error": f"工具参数必须是长度不超过 {tool.max_argument_chars} 字符的 JSON 对象。"}
+        approval = approve_tool
+        if tool.previews_before_execution:
+            if approve_tool is None:
+                return {"error": APPROVAL_REQUIRED}
+            if external_warning:
+                def approve_with_notice(proposal: ToolProposal) -> bool:
+                    return approve_tool(replace(
+                        proposal, preview_text=f"{EXTERNAL_APPROVAL_NOTICE}\n{proposal.preview_text}"
+                    ))
+                approval = approve_with_notice
         try:
-            context = ToolContext(wait, approve_tool, check_cancelled, reserve_calls)
+            context = ToolContext(wait, approval, check_cancelled, reserve_calls)
             # 提供专用预览的工具会自行请求确认，避免重复询问。
             if tool.name in self._ask_tools and not tool.previews_before_execution:
                 _confirm_tool(context, ToolProposal(

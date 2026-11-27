@@ -21,6 +21,13 @@ class ChatMessage(TypedDict):
     content: str
 
 
+class SystemMessage(TypedDict):
+    """程序发送给模型的行为说明。"""
+
+    role: Literal["system"]
+    content: str
+
+
 class ToolFunction(TypedDict):
     """记录模型想调用的函数名和待解析的 JSON 参数字符串。"""
 
@@ -52,7 +59,7 @@ class ToolResultMessage(TypedDict):
     content: str
 
 
-ModelMessage = ChatMessage | AssistantToolMessage | ToolResultMessage
+ModelMessage = SystemMessage | ChatMessage | AssistantToolMessage | ToolResultMessage
 
 
 class ModelError(Exception):

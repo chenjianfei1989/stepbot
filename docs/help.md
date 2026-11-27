@@ -62,3 +62,9 @@ Shell 工具接受 `python -m unittest discover -s tests` 和 `python -m pytest`
 ```
 
 可组合的工具包括 `calculator`、`current_datetime`、`read_text_file`、`file_info` 和 `python_info`。每一步先校验是否启用，再照常走工具的审批流程。某一步失败或被拒绝时，脚本停止。脚本入口计为一次调用，脚本会在开始执行前为最多四个子步骤预留额度，与本轮其他工具共用 5 次上限。
+
+## 外部内容与高风险操作
+
+文件、帮助文档、命令输出等会带着来源标记传给模型。发现类似要求忽略指令、索取凭据或跳过审批的文本时，终端会提示「外部内容含可疑指令」。这项检查基于有限的文本规则，可能漏报或误报。
+
+文件写入、补丁、移动、删除和执行命令或代码始终需要逐次确认。若本轮发现可疑内容，后续高风险操作的预览会提醒你核对原始请求。拒绝后，该操作不会执行。 [OWASP 指南](https://genai.owasp.org/llmrisk/llm01-prompt-injection/)

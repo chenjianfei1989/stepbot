@@ -8,6 +8,7 @@ from time import sleep
 
 from .model import ChatMessage, ModelClient, ModelError, ModelMessage, ToolCall
 from .session import SessionStore
+from .tool_safety import EXTERNAL_CONTENT_GUIDANCE, find_suspicious_instructions
 from .tools import ToolActivity, ToolRegistry, ToolProposal
 
 MAX_TOOL_CALLS = 5
@@ -144,6 +145,7 @@ class Conversation:
         check_cancelled = control.check if control is not None else None
         replies: list[str] = []
         tool_count = 0
+        external_warning = False
 
         def reserve_calls(count: int) -> bool:
             """让普通调用和脚本子调用共用本轮的次数上限。"""
@@ -174,23 +176,36 @@ class Conversation:
                 for call in calls:
                     if check_cancelled is not None:
                         check_cancelled()
+                    tool_name = call["function"]["name"]
                     if reserve_calls(1):
                         result = self._tools.run(
                             call, wait=control.wait if control else sleep, approve_tool=approve_tool,
                             check_cancelled=check_cancelled,
                             reserve_calls=reserve_calls,
+                            external_warning=external_warning,
                         )
                     else:
                         result = {"error": f"本轮已达到 {MAX_TOOL_CALLS} 次工具调用上限，该请求未执行。"}
                     if check_cancelled is not None:
                         check_cancelled()
+                    payload: dict[str, object] = dict(result)
+                    warnings = ()
+                    if "result" in result and self._tools.has_external_output(tool_name):
+                        warnings = find_suspicious_instructions(result["result"])
+                        external_warning = external_warning or bool(warnings)
+                        payload["external_content"] = {
+                            "source": tool_name, "trusted": False, "warnings": warnings,
+                        }
+                        if messages[0]["role"] != "system":
+                            # 来源说明由程序添加，外部文本始终保留在工具消息里。
+                            messages.insert(0, {"role": "system", "content": EXTERNAL_CONTENT_GUIDANCE})
                     if on_tool is not None:
-                        on_tool(ToolActivity(call["function"]["name"], result))
+                        on_tool(ToolActivity(tool_name, result, warnings))
                     messages.append(
                         {
                             "role": "tool",
                             "tool_call_id": call["id"],
-                            "content": json.dumps(result, ensure_ascii=False),
+                            "content": json.dumps(payload, ensure_ascii=False),
                         }
                     )
         except KeyboardInterrupt:
