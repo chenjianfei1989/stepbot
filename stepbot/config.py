@@ -113,12 +113,13 @@ def parse_db_port(value: str) -> int:
     return port
 
 
-def parse_tool_enabled(name: str, value: str) -> bool:
-    """把 true 或 false 转成布尔值，其他取值会触发配置错误。"""
-    switch = value.strip().lower()
-    if switch not in ("true", "false"):
-        raise ConfigError(f"{name} 必须是 true 或 false。")
-    return switch == "true"
+def parse_tool_permission(name: str, value: str) -> str:
+    """解析工具权限，并将旧配置 true 和 false 映射到 allow 和 deny。"""
+    permission = value.strip().lower()
+    permission = {"true": "allow", "false": "deny"}.get(permission, permission)
+    if permission not in ("allow", "deny", "ask"):
+        raise ConfigError(f"{name} 必须是 allow、deny 或 ask（也支持 true 和 false）。")
+    return permission
 
 
 def parse_wait_limit(value: str) -> int:
@@ -184,16 +185,16 @@ def configure(profile: str = DEFAULT_PROFILE) -> None:
                 "STEPBOT_DB_PORT": "MySQL 端口",
                 "STEPBOT_DB_NAME": "MySQL 数据库名",
                 "STEPBOT_DB_USER": "MySQL 用户名",
-                CALCULATOR_SETTING: "启用计算器（true/false）",
-                DATETIME_SETTING: "启用日期时间工具（true/false）",
-                WAIT_SETTING: "启用等待工具（true/false）",
+                CALCULATOR_SETTING: "计算器权限",
+                DATETIME_SETTING: "日期时间工具权限",
+                WAIT_SETTING: "等待工具权限",
                 WAIT_MAX_SETTING: "每次等待上限（1 到 60 秒）",
-                READ_FILE_SETTING: "启用工作区文本读取（true/false）",
-                SEARCH_FILES_SETTING: "启用工作区文件列表和搜索（true/false）",
-                WRITE_FILE_SETTING: "启用工作区文本写入（true/false）",
-                MANAGE_FILES_SETTING: "启用工作区文件管理（true/false）",
-                PATCH_FILE_SETTING: "启用工作区补丁编辑（true/false）",
-                HELP_TOOLS_SETTING: "启用运行设置和帮助文档查询（true/false）",
+                READ_FILE_SETTING: "工作区文本读取权限",
+                SEARCH_FILES_SETTING: "工作区文件列表和搜索权限",
+                WRITE_FILE_SETTING: "工作区文本写入权限",
+                MANAGE_FILES_SETTING: "工作区文件管理权限",
+                PATCH_FILE_SETTING: "工作区补丁编辑权限",
+                HELP_TOOLS_SETTING: "查询运行设置和帮助文档的权限",
             }
         )
     original = _read_env_file()
@@ -205,6 +206,8 @@ def configure(profile: str = DEFAULT_PROFILE) -> None:
     current = _parse_settings(original or "", defaults)
     updates = {}
     print("StepBot 配置向导。直接回车保留当前值或默认值。")
+    if is_default:
+        print("工具权限：allow 允许，deny 禁用，ask 每次确认。修改文件始终需要确认。")
     for name, label in fields.items():
         previous = current[name]
         hint = f" [{previous}]" if previous else ""
@@ -216,7 +219,7 @@ def configure(profile: str = DEFAULT_PROFILE) -> None:
         if name == "STEPBOT_DB_PORT":
             parse_db_port(value)
         if name in TOOL_SWITCHES:
-            value = "true" if parse_tool_enabled(name, value) else "false"
+            value = parse_tool_permission(name, value)
         if name == WAIT_MAX_SETTING:
             value = str(parse_wait_limit(value))
         updates[name] = value

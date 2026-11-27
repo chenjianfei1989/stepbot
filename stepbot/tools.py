@@ -31,7 +31,7 @@ from .config import (
     WAIT_SETTING,
     WRITE_FILE_SETTING,
     model_config_names,
-    parse_tool_enabled,
+    parse_tool_permission,
     parse_wait_limit,
     read_settings,
 )
@@ -51,8 +51,8 @@ class ToolError(Exception):
 
 
 @dataclass(frozen=True)
-class FileProposal:
-    """需要用户确认的文件操作及其完整预览。"""
+class ToolProposal:
+    """需要用户确认的工具操作及其预览。"""
 
     action: str
     preview_text: str
@@ -63,10 +63,10 @@ class FileProposal:
 
 @dataclass(frozen=True)
 class ToolContext:
-    """提供从调用方传来的等待函数和文件确认回调。"""
+    """提供从调用方传来的等待函数和工具确认回调。"""
 
     wait: Callable[[int], None]
-    approve_file: Callable[[FileProposal], bool] | None
+    approve_tool: Callable[[ToolProposal], bool] | None
 
 
 @dataclass(frozen=True)
@@ -350,7 +350,7 @@ def _write_text(arguments: dict[str, object], context: ToolContext) -> str:
             raise ToolError("目标文件的父目录不存在。")
         version = _file_version(target)
         action = "覆盖文件" if version is not None else "创建文件"
-        _confirm_file(context, FileProposal(
+        _confirm_tool(context, ToolProposal(
             action, f"目标：{target}\n内容（JSON 字符串）\n{json.dumps(content, ensure_ascii=False)}"
         ))
     except OSError:
@@ -435,17 +435,17 @@ def _patch_text(arguments: dict[str, object], context: ToolContext) -> str:
     if len(data) > MAX_TEXT_BYTES:
         raise ToolError("修改后的文本不得超过 64 KiB。")
     relative = target.relative_to(WORKSPACE_ROOT).as_posix()
-    _confirm_file(context, FileProposal("应用补丁", f"目标：{target}\n{_patch_preview(text, updated, relative)}"))
+    _confirm_tool(context, ToolProposal("应用补丁", f"目标：{target}\n{_patch_preview(text, updated, relative)}"))
     _replace_text_file(path, target, data, version)
     return f"已应用补丁：{relative}。"
 
 
-def _confirm_file(context: ToolContext, proposal: FileProposal) -> None:
+def _confirm_tool(context: ToolContext, proposal: ToolProposal) -> None:
     """把操作预览交给终端审批，无法确认或用户拒绝时报告工具错误。"""
-    if context.approve_file is None:
-        raise ToolError("此文件操作需要在普通命令行或终端界面确认。")
-    if not context.approve_file(proposal):
-        raise ToolError("用户已拒绝此文件操作。")
+    if context.approve_tool is None:
+        raise ToolError("此操作需要在普通命令行或终端界面确认。")
+    if not context.approve_tool(proposal):
+        raise ToolError("用户已拒绝此操作。")
 
 
 def _file_info(arguments: dict[str, object], _context: ToolContext) -> str:
@@ -478,7 +478,7 @@ def _move_file(arguments: dict[str, object], context: ToolContext) -> str:
             raise ToolError("找不到需要移动的源文件。")
         if not destination.parent.is_dir() or destination.exists():
             raise ToolError("目标父目录必须已存在，且目标文件名不能被占用。")
-        _confirm_file(context, FileProposal("移动文件", f"源：{source}\n目标：{destination}"))
+        _confirm_tool(context, ToolProposal("移动文件", f"源：{source}\n目标：{destination}"))
         if (
             _workspace_path(arguments["path"]) != source
             or _workspace_path(arguments["destination"]) != destination
@@ -509,7 +509,7 @@ def _delete_file(arguments: dict[str, object], context: ToolContext) -> str:
         version = _file_version(target)
         if version is None:
             raise ToolError("找不到需要删除的文件。")
-        _confirm_file(context, FileProposal("永久删除文件", f"目标：{target}"))
+        _confirm_tool(context, ToolProposal("永久删除文件", f"目标：{target}"))
         if _workspace_path(arguments["path"]) != target or _file_version(target) != version:
             raise ToolError("文件路径或内容在确认期间发生变化，请重新发起操作。")
         target.unlink()
@@ -528,6 +528,7 @@ class Tool:
     handler: Callable[[dict[str, object], ToolContext], str]
     optional_parameters: tuple[str, ...] = ()
     max_argument_chars: int = 512
+    previews_before_execution: bool = False
 
     def definition(self) -> dict[str, object]:
         """生成发给 Chat Completions 的工具定义。"""
@@ -601,6 +602,7 @@ WRITE_TEXT = Tool(
     properties={"path": {"type": "string"}, "content": {"type": "string"}},
     handler=_write_text,
     max_argument_chars=6 * MAX_TEXT_BYTES + 512,
+    previews_before_execution=True,
 )
 PATCH_TEXT = Tool(
     name="patch_text_file",
@@ -612,6 +614,7 @@ PATCH_TEXT = Tool(
     },
     handler=_patch_text,
     max_argument_chars=12 * MAX_TEXT_BYTES + 512,
+    previews_before_execution=True,
 )
 FILE_INFO = Tool(
     name="file_info",
@@ -624,12 +627,14 @@ MOVE_FILE = Tool(
     description="经用户确认后移动启动目录里的普通文件。源和目标均使用相对路径。",
     properties={"path": {"type": "string"}, "destination": {"type": "string"}},
     handler=_move_file,
+    previews_before_execution=True,
 )
 DELETE_FILE = Tool(
     name="delete_file",
     description="经用户确认后永久删除启动目录里的一个普通文件。使用相对路径。",
     properties={"path": {"type": "string"}},
     handler=_delete_file,
+    previews_before_execution=True,
 )
 
 
@@ -650,58 +655,65 @@ GET_SETTINGS_NAME = "get_settings"
 
 
 class ToolRegistry:
-    """只允许调用当前已注册的内置工具。"""
+    """注册已启用的工具，并在执行前落实工具权限。"""
 
-    def __init__(self, *tools: Tool) -> None:
+    def __init__(self, *tools: Tool, ask_tools: frozenset[str] = frozenset()) -> None:
         self._tools = {tool.name: tool for tool in tools}
+        self._ask_tools = ask_tools
 
     @classmethod
     def from_env(cls, profile: str = DEFAULT_PROFILE) -> "ToolRegistry":
-        """读取项目开关，只注册本次运行启用的工具。"""
+        """按每组工具的配置决定是否注册，以及调用前是否需要确认。"""
         settings = read_settings(TOOL_DEFAULTS)
-        tools = [
-            tool
-            for name, tool in (
-                (CALCULATOR_SETTING, CALCULATOR),
-                (DATETIME_SETTING, CURRENT_DATETIME),
-                (READ_FILE_SETTING, READ_TEXT),
-                (WRITE_FILE_SETTING, WRITE_TEXT),
-                (PATCH_FILE_SETTING, PATCH_TEXT),
-            )
-            if parse_tool_enabled(name, settings[name])
-        ]
         maximum = parse_wait_limit(settings[WAIT_MAX_SETTING])
-        if parse_tool_enabled(SEARCH_FILES_SETTING, settings[SEARCH_FILES_SETTING]):
-            tools.extend((LIST_FILES, SEARCH_TEXT))
-        if parse_tool_enabled(MANAGE_FILES_SETTING, settings[MANAGE_FILES_SETTING]):
-            tools.extend((FILE_INFO, MOVE_FILE, DELETE_FILE))
-        if parse_tool_enabled(WAIT_SETTING, settings[WAIT_SETTING]):
-            tools.append(
-                Tool(
-                    name=WAIT_TOOL_NAME,
-                    description=f"等待指定的整数秒数，单次最多 {maximum} 秒。等待完成后返回。",
-                    properties={"seconds": {"type": "integer", "minimum": 1, "maximum": maximum}},
-                    handler=partial(_wait_seconds, maximum=maximum),
-                )
-            )
-        if parse_tool_enabled(HELP_TOOLS_SETTING, settings[HELP_TOOLS_SETTING]):
-            tools.extend((READ_DOCS, SEARCH_DOCS))
+        wait_tool = Tool(
+            name=WAIT_TOOL_NAME,
+            description=f"等待指定的整数秒数，单次最多 {maximum} 秒。等待完成后返回。",
+            properties={"seconds": {"type": "integer", "minimum": 1, "maximum": maximum}},
+            handler=partial(_wait_seconds, maximum=maximum),
+        )
+        public_settings: dict[str, object] = {}
+        settings_tool = Tool(
+            name=GET_SETTINGS_NAME,
+            description="查询当前模型配置名称、模型 ID、已启用工具及公开的运行设置。",
+            properties={},
+            handler=partial(_get_settings, settings=public_settings),
+        )
+        groups = (
+            (CALCULATOR_SETTING, (CALCULATOR,)),
+            (DATETIME_SETTING, (CURRENT_DATETIME,)),
+            (READ_FILE_SETTING, (READ_TEXT,)),
+            (WRITE_FILE_SETTING, (WRITE_TEXT,)),
+            (PATCH_FILE_SETTING, (PATCH_TEXT,)),
+            (SEARCH_FILES_SETTING, (LIST_FILES, SEARCH_TEXT)),
+            (MANAGE_FILES_SETTING, (FILE_INFO, MOVE_FILE, DELETE_FILE)),
+            (WAIT_SETTING, (wait_tool,)),
+            (HELP_TOOLS_SETTING, (READ_DOCS, SEARCH_DOCS, settings_tool)),
+        )
+        tools = []
+        ask_tools = set()
+        for setting_name, group in groups:
+            permission = parse_tool_permission(setting_name, settings[setting_name])
+            if permission == "deny":
+                continue
+            tools.extend(group)
+            if permission == "ask":
+                ask_tools.update(tool.name for tool in group)
+
+        if settings_tool in tools:
             _, model_setting, _ = model_config_names(profile)
-            public_settings: dict[str, object] = {
+            public_settings.update({
                 "profile": profile,
                 "model": read_settings({model_setting: ""})[model_setting].strip(),
-                "enabled_tools": sorted([tool.name for tool in tools] + [GET_SETTINGS_NAME]),
+                "enabled_tools": sorted(tool.name for tool in tools),
+                "tools_requiring_approval": sorted(
+                    tool.name for tool in tools if tool.name in ask_tools or tool.previews_before_execution
+                ),
                 "model_request_timeout_seconds": REQUEST_TIMEOUT,
-            }
-            if any(tool.name == WAIT_TOOL_NAME for tool in tools):
+            })
+            if wait_tool in tools:
                 public_settings["wait_max_seconds"] = maximum
-            tools.append(Tool(
-                name=GET_SETTINGS_NAME,
-                description="查询当前模型配置名称、模型 ID、已启用工具及公开的运行设置。",
-                properties={},
-                handler=partial(_get_settings, settings=public_settings),
-            ))
-        return cls(*tools)
+        return cls(*tools, ask_tools=frozenset(ask_tools))
 
     def definitions(self) -> list[dict[str, object]]:
         """返回当前已启用的工具定义。"""
@@ -725,13 +737,21 @@ class ToolRegistry:
             (PATCH_TEXT.name, "补丁编辑"),
             (GET_SETTINGS_NAME, "设置与帮助"),
         )
-        return " · ".join(
-            f"{label}：{'已启用' if name in self._tools else '已停用'}" for name, label in labels
-        )
+        states = []
+        for name, label in labels:
+            tool = self._tools.get(name)
+            if tool is None:
+                state = "已停用"
+            elif name in self._ask_tools or tool.previews_before_execution:
+                state = "执行前确认"
+            else:
+                state = "已启用"
+            states.append(f"{label}：{state}")
+        return " · ".join(states)
 
     def run(
         self, call: ToolCall, *, wait: Callable[[int], None] = sleep,
-        approve_file: Callable[[FileProposal], bool] | None = None,
+        approve_tool: Callable[[ToolProposal], bool] | None = None,
     ) -> dict[str, str]:
         """按名称找到已启用的工具，解析参数后返回结果或错误。"""
         function = call["function"]
@@ -743,7 +763,14 @@ class ToolRegistry:
             arguments = json.loads(raw_arguments) if len(raw_arguments) <= tool.max_argument_chars else None
             if not isinstance(arguments, dict):
                 raise ToolError(f"工具参数必须是长度不超过 {tool.max_argument_chars} 字符的 JSON 对象。")
-            return {"result": tool.handler(arguments, ToolContext(wait, approve_file))}
+            context = ToolContext(wait, approve_tool)
+            # 文件类修改由工具展示实际路径和改动预览，只需确认一次。
+            if tool.name in self._ask_tools and not tool.previews_before_execution:
+                _confirm_tool(context, ToolProposal(
+                    f"调用工具 {tool.name}",
+                    f"参数：{json.dumps(arguments, indent=2)}",
+                ))
+            return {"result": tool.handler(arguments, context)}
         except (ToolError, json.JSONDecodeError, RecursionError) as error:
             message = str(error) if isinstance(error, ToolError) else "工具参数不是有效的 JSON。"
             return {"error": message}

@@ -8,7 +8,7 @@ from time import sleep
 
 from .model import ChatMessage, ModelClient, ModelError, ModelMessage, ToolCall
 from .session import SessionStore
-from .tools import ToolActivity, ToolRegistry, FileProposal
+from .tools import ToolActivity, ToolRegistry, ToolProposal
 
 MAX_TOOL_CALLS = 5
 
@@ -54,10 +54,10 @@ class TurnControl:
             self._saving = True
 
 
-class FileApproval:
-    """保存文件操作预览，让后台线程等待用户的确认结果。"""
+class ToolApproval:
+    """保存工具操作预览，让后台线程等待用户的确认结果。"""
 
-    def __init__(self, proposal: FileProposal) -> None:
+    def __init__(self, proposal: ToolProposal) -> None:
         self.proposal = proposal
         self._ready = Event()
         self._approved = False
@@ -132,7 +132,7 @@ class Conversation:
         *,
         control: TurnControl | None = None,
         on_tool: Callable[[ToolActivity], None] | None = None,
-        approve_file: Callable[[FileProposal], bool] | None = None,
+        approve_tool: Callable[[ToolProposal], bool] | None = None,
     ) -> str:
         """发送当前问题，按需执行工具，将完整问答保存后返回回复。"""
         user_message: ChatMessage = {"role": "user", "content": message}
@@ -167,7 +167,7 @@ class Conversation:
                         check_cancelled()
                     if tool_count < MAX_TOOL_CALLS:
                         result = self._tools.run(
-                            call, wait=control.wait if control else sleep, approve_file=approve_file
+                            call, wait=control.wait if control else sleep, approve_tool=approve_tool
                         )
                         tool_count += 1
                     else:

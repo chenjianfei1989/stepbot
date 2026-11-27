@@ -4,7 +4,7 @@
 
 ## 本节讲解内容
 
-- `FileProposal` 记录操作和预览。普通终端与 TUI 各自取得用户决定，工具本身只依赖确认回调。
+- `ToolProposal` 记录操作和预览。普通终端与 TUI 各自取得用户决定，工具本身只依赖确认回调。
 - 工具先检查目标和大小，再展示完整内容。只有收到确认才写入同目录临时文件，随后发布到目标路径。
 - 保存前重新检查目标身份和修改状态。拒绝、缺少确认入口或目标变化时，主操作返回错误。
 
@@ -16,10 +16,10 @@
 
 | 阅读顺序 | 关注的位置 | 源码 |
 | --- | --- | --- |
-| 1 | _write_text()、_confirm_file() 和 _replace_text_file() | [tools.py](../../../stepbot/tools.py) |
-| 2 | FileApproval，了解确认如何跨线程传回 | [chat.py](../../../stepbot/chat.py) |
-| 3 | _show_reply() 中的 FileApproval 分支 | [main.py](../../../main.py) |
-| 4 | ChatApp._show_file_approval() | [tui.py](../../../stepbot/tui.py) |
+| 1 | _write_text()、_confirm_tool() 和 _replace_text_file() | [tools.py](../../../stepbot/tools.py) |
+| 2 | ToolApproval，了解确认如何跨线程传回 | [chat.py](../../../stepbot/chat.py) |
+| 3 | _show_reply() 中的 ToolApproval 分支 | [main.py](../../../main.py) |
+| 4 | ChatApp._show_tool_approval() | [tui.py](../../../stepbot/tui.py) |
 
 ## 核心代码逐段讲解
 
@@ -33,7 +33,7 @@ try:
         raise ToolError("目标文件的父目录不存在。")
     version = _file_version(target)
     action = "覆盖文件" if version is not None else "创建文件"
-    _confirm_file(context, FileProposal(
+    _confirm_tool(context, ToolProposal(
         action, f"目标：{target}\n内容（JSON 字符串）\n{json.dumps(content, ensure_ascii=False)}"
     ))
 except OSError:
@@ -41,7 +41,7 @@ except OSError:
 _replace_text_file(arguments["path"], target, data, version)
 ```
 
-预览会指出是创建还是覆盖，且提供完整的 JSON 字符串内容。只有 `_confirm_file()` 返回后才进入写入函数。
+预览会指出是创建还是覆盖，且提供完整的 JSON 字符串内容。只有 `_confirm_tool()` 返回后才进入写入函数。
 
 ### 2. 写入临时文件后复核目标状态
 
@@ -70,7 +70,7 @@ else:
 
 ### 上下文管理器与回调
 
-`with` 负责关闭临时文件句柄，类似 `try-with-resources`。确认由 `context.approve_file(proposal)` 回调获得，工具模块不依赖具体界面。
+`with` 负责关闭临时文件句柄，类似 `try-with-resources`。确认由 `context.approve_tool(proposal)` 回调获得，工具模块不依赖具体界面。
 
 ## 最小可运行示例
 

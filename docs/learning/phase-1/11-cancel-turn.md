@@ -60,7 +60,7 @@ def begin_save(self) -> None:
 
 ### 队列中的联合类型
 
-`Queue[str | ToolActivity | FileApproval | Exception | None]` 表达队列允许放入的类型。主线程用 `isinstance()` 和 `is None` 分流，匹配到文本时才打印回复片段。
+`Queue[str | ToolActivity | ToolApproval | Exception | None]` 表达队列允许放入的类型。主线程用 `isinstance()` 和 `is None` 分流，匹配到文本时才打印回复片段。
 
 ## 最小可运行示例
 

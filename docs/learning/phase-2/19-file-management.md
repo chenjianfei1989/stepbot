@@ -41,7 +41,7 @@ return json.dumps({
 当前源码 [tools.py](../../../stepbot/tools.py)
 
 ```python
-_confirm_file(context, FileProposal("永久删除文件", f"目标：{target}"))
+_confirm_tool(context, ToolProposal("永久删除文件", f"目标：{target}"))
 if _workspace_path(arguments["path"]) != target or _file_version(target) != version:
     raise ToolError("文件路径或内容在确认期间发生变化，请重新发起操作。")
 target.unlink()

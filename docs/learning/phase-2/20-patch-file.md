@@ -17,7 +17,7 @@
 | 阅读顺序 | 关注的位置 | 源码 |
 | --- | --- | --- |
 | 1 | _patch_text()、_patch_preview() 和 _replace_text_file() | [tools.py](../../../stepbot/tools.py) |
-| 2 | FileApproval 与普通命令行、TUI 的确认入口 | [chat.py](../../../stepbot/chat.py) |
+| 2 | ToolApproval 与普通命令行、TUI 的确认入口 | [chat.py](../../../stepbot/chat.py) |
 
 ## 核心代码逐段讲解
 
@@ -43,7 +43,7 @@ updated = text[:match] + new + text[match + len(old):]
 
 ```python
 relative = target.relative_to(WORKSPACE_ROOT).as_posix()
-_confirm_file(context, FileProposal("应用补丁", f"目标：{target}\n{_patch_preview(text, updated, relative)}"))
+_confirm_tool(context, ToolProposal("应用补丁", f"目标：{target}\n{_patch_preview(text, updated, relative)}"))
 _replace_text_file(path, target, data, version)
 ```
 

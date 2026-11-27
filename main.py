@@ -3,20 +3,20 @@ import sys
 from queue import Empty, Queue
 from threading import Thread
 
-from stepbot.chat import Conversation, TurnCancelled, TurnControl, FileApproval
+from stepbot.chat import Conversation, TurnCancelled, TurnControl, ToolApproval
 from stepbot.config import DEFAULT_PROFILE, ConfigError, configure
 from stepbot.model import ModelClient, ModelError
 from stepbot.session import SessionError, SessionStore
-from stepbot.tools import ToolActivity, ToolRegistry, FileProposal
+from stepbot.tools import ToolActivity, ToolRegistry, ToolProposal
 
 
 def _show_reply(conversation: Conversation, message: str) -> None:
-    """逐段显示本轮回复，并处理文件确认。生成期间按 Ctrl+C 可停止本轮。"""
+    """逐段显示本轮回复，并处理工具确认。生成期间按 Ctrl+C 可停止本轮。"""
     control = TurnControl()
-    updates: Queue[str | ToolActivity | FileApproval | Exception | None] = Queue()
+    updates: Queue[str | ToolActivity | ToolApproval | Exception | None] = Queue()
 
-    def confirm_file(proposal: FileProposal) -> bool:
-        approval = FileApproval(proposal)
+    def confirm_tool(proposal: ToolProposal) -> bool:
+        approval = ToolApproval(proposal)
         # 将确认请求交给主线程显示，后台线程等待用户选择。
         updates.put(approval)
         return approval.wait(control)
@@ -24,7 +24,7 @@ def _show_reply(conversation: Conversation, message: str) -> None:
     def receive_reply() -> None:
         try:
             conversation.answer(
-                message, updates.put, control=control, on_tool=updates.put, approve_file=confirm_file
+                message, updates.put, control=control, on_tool=updates.put, approve_tool=confirm_tool
             )
         except Exception as error:
             updates.put(error)
@@ -42,7 +42,7 @@ def _show_reply(conversation: Conversation, message: str) -> None:
                     return
                 if isinstance(update, Exception):
                     raise update
-                if isinstance(update, FileApproval):
+                if isinstance(update, ToolApproval):
                     if started:
                         print(flush=True)
                         started = False
