@@ -1,6 +1,6 @@
 # StepBot 工具使用帮助
 
-在项目 `.env` 中将所需设置改为 `true`，然后重新启动。也可运行 `uv run python main.py --configure` 修改开关。
+在项目 `.env` 中设置所需的工具权限，然后重新启动。也可运行 `uv run python main.py --configure` 修改开关。
 
 | 设置 | 可用工具 |
 | --- | --- |
@@ -13,10 +13,11 @@
 | `STEPBOT_TOOL_MANAGE_FILES` | `file_info` 查询文件信息，`move_file` 和 `delete_file` 经确认后执行。 |
 | `STEPBOT_TOOL_PATCH_FILE` | `patch_text_file` 预览一处文本差异，确认后应用。 |
 | `STEPBOT_TOOL_HELP` | `get_settings` 查询非敏感运行设置，`read_docs` 列出或读取帮助，`search_docs` 搜索帮助。 |
+| `STEPBOT_TOOL_SHELL` | `run_shell` 经过确认后运行工作区测试。 |
 
 每个工具开关接受三种权限。原有的 `true` 等同于 `allow`，`false` 等同于 `deny`。
 
-- `allow` 将工具提供给模型。写入、移动、删除和补丁操作仍须确认改动预览。
+- `allow` 将工具提供给模型。文件修改和运行测试命令始终需要确认。
 - `deny` 停用工具，模型看不到该工具，收到的同名调用也会被拒绝。
 - `ask` 将工具提供给模型，执行前先显示工具名和参数。文件修改使用具体的改动预览，每次只确认一次。
 
@@ -27,3 +28,9 @@
 用 `/history` 查看会话轮数，用 `/trim N` 只保留当前上下文里最近 N 轮。裁剪仅影响本次运行中的模型请求，MySQL 仍保留完整历史。
 
 启动方式、多模型配置和会话恢复见[第一阶段开发文档](phase-1.md)。
+
+## 运行项目测试
+
+在 `.env` 设置 `STEPBOT_TOOL_SHELL=ask`，重启后在 `你：` 后输入「请用 Shell 工具运行 `python -m unittest discover -s tests`」。确认预览里的命令与工作目录后，普通命令行输入 `y`，TUI 点击「确认操作」。
+
+Shell 工具接受 `python -m unittest discover -s tests` 和 `python -m pytest`，使用启动 StepBot 的 Python 解释器。运行后一条命令需要当前环境已安装 pytest。工具在工作区内启动测试，最多运行 30 秒并保留前 64 KiB 输出。退出码和输出会显示在终端，并发给模型用于总结。

@@ -5,7 +5,7 @@ import os
 import signal
 import subprocess
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from threading import Event, Thread
@@ -122,6 +122,7 @@ def run_process(
     cwd: Path = Path("."),
     timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
     max_output_bytes: int = DEFAULT_OUTPUT_BYTES,
+    check_cancelled: Callable[[], None] | None = None,
 ) -> ExecutionResult:
     """以已知的程序路径启动本地进程，并限制继承的环境、时间和输出。"""
     if isinstance(argv, (str, bytes)) or not argv or any(
@@ -164,6 +165,8 @@ def run_process(
     reader = None
     try:
         try:
+            if check_cancelled is not None:
+                check_cancelled()
             job = WindowsJob() if windows else None
             process = subprocess.Popen(
                 command, cwd=directory, env=environment,
@@ -185,6 +188,8 @@ def run_process(
                     gate.write(b"1")
             reader.start()
             while not _has_exited(process, windows) and not overflow.is_set():
+                if check_cancelled is not None:
+                    check_cancelled()
                 remaining = deadline - monotonic()
                 if remaining <= 0:
                     timed_out = True

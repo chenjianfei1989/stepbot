@@ -167,7 +167,8 @@ class Conversation:
                         check_cancelled()
                     if tool_count < MAX_TOOL_CALLS:
                         result = self._tools.run(
-                            call, wait=control.wait if control else sleep, approve_tool=approve_tool
+                            call, wait=control.wait if control else sleep, approve_tool=approve_tool,
+                            check_cancelled=check_cancelled,
                         )
                         tool_count += 1
                     else:

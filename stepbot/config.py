@@ -19,11 +19,12 @@ WRITE_FILE_SETTING = "STEPBOT_TOOL_WRITE_FILE"
 MANAGE_FILES_SETTING = "STEPBOT_TOOL_MANAGE_FILES"
 PATCH_FILE_SETTING = "STEPBOT_TOOL_PATCH_FILE"
 HELP_TOOLS_SETTING = "STEPBOT_TOOL_HELP"
+SHELL_SETTING = "STEPBOT_TOOL_SHELL"
 WAIT_MAX_SETTING = "STEPBOT_TOOL_WAIT_MAX_SECONDS"
 TOOL_SWITCHES = (
     CALCULATOR_SETTING, DATETIME_SETTING, WAIT_SETTING, READ_FILE_SETTING,
     SEARCH_FILES_SETTING, WRITE_FILE_SETTING, MANAGE_FILES_SETTING, PATCH_FILE_SETTING,
-    HELP_TOOLS_SETTING,
+    HELP_TOOLS_SETTING, SHELL_SETTING,
 )
 TOOL_DEFAULTS = dict.fromkeys(TOOL_SWITCHES, "false") | {WAIT_MAX_SETTING: "10"}
 DB_DEFAULTS = {
@@ -206,6 +207,7 @@ def configure(profile: str = DEFAULT_PROFILE) -> None:
                 MANAGE_FILES_SETTING: "工作区文件管理权限",
                 PATCH_FILE_SETTING: "工作区补丁编辑权限",
                 HELP_TOOLS_SETTING: "查询运行设置和帮助文档的权限",
+                SHELL_SETTING: "运行测试命令的权限",
             }
         )
     original = _read_env_file()
@@ -218,7 +220,7 @@ def configure(profile: str = DEFAULT_PROFILE) -> None:
     updates = {}
     print("StepBot 配置向导。直接回车保留当前值或默认值。")
     if is_default:
-        print("工具权限：allow 允许，deny 禁用，ask 每次确认。修改文件始终需要确认。")
+        print("工具权限：allow 允许，deny 禁用，ask 每次确认。修改文件和运行测试命令始终需要确认。")
     for name, label in fields.items():
         previous = current[name]
         hint = f" [{previous}]" if previous else ""

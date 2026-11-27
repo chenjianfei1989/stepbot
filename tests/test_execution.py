@@ -95,3 +95,23 @@ time.sleep(float(sys.argv[4]))
         # 如果遗漏了派生进程，它会在等待后创建这个文件。
         sleep(3)
         self.assertEqual(list(self.workspace.glob("survived-*")), [])
+
+    def test_cancellation_reaches_running_process(self) -> None:
+        class Cancelled(Exception):
+            pass
+
+        ready = self.workspace / "running"
+        source = """
+import sys
+import time
+from pathlib import Path
+Path(sys.argv[1]).touch()
+time.sleep(10)
+"""
+
+        def check_cancelled() -> None:
+            if ready.exists():
+                raise Cancelled
+
+        with self.assertRaises(Cancelled):
+            self.run_python(source, str(ready), check_cancelled=check_cancelled, timeout_seconds=3)

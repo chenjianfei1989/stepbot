@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import sys
 from codecs import BOM_UTF8
 from stat import S_ISREG
 from collections.abc import Callable
@@ -26,6 +27,7 @@ from .config import (
     PATCH_FILE_SETTING,
     READ_FILE_SETTING,
     SEARCH_FILES_SETTING,
+    SHELL_SETTING,
     TOOL_DEFAULTS,
     WAIT_MAX_SETTING,
     WAIT_SETTING,
@@ -36,6 +38,7 @@ from .config import (
     read_settings,
 )
 from .credentials import VAULT_DIR
+from .execution import DEFAULT_OUTPUT_BYTES, DEFAULT_TIMEOUT_SECONDS, ExecutionError, run_process
 from .model import REQUEST_TIMEOUT, ToolCall
 
 OPERATIONS = {"add": add, "subtract": sub, "multiply": mul, "divide": truediv}
@@ -45,6 +48,10 @@ DOCS_ROOT = Path(__file__).resolve().parent.parent / "docs"
 MAX_TEXT_BYTES = 64 * 1024
 MAX_SCAN_ENTRIES = 2000
 MAX_SEARCH_RESULTS = 50
+TEST_COMMANDS = {
+    "python -m unittest discover -s tests": ("unittest", "discover", "-s", "tests"),
+    "python -m pytest": ("pytest",),
+}
 
 
 class ToolError(Exception):
@@ -64,10 +71,11 @@ class ToolProposal:
 
 @dataclass(frozen=True)
 class ToolContext:
-    """提供从调用方传来的等待函数和工具确认回调。"""
+    """提供等待函数、工具确认回调和本轮中止检查。"""
 
     wait: Callable[[int], None]
     approve_tool: Callable[[ToolProposal], bool] | None
+    check_cancelled: Callable[[], None] | None = None
 
 
 @dataclass(frozen=True)
@@ -463,6 +471,50 @@ def _confirm_tool(context: ToolContext, proposal: ToolProposal) -> None:
         raise ToolError("用户已拒绝此操作。")
 
 
+def _run_shell(arguments: dict[str, object], context: ToolContext) -> str:
+    """先预览并确认，再通过执行器运行选定的项目测试命令。"""
+    if arguments.keys() - {"command", "directory"}:
+        raise ToolError("只支持 command 和 directory 参数。")
+    command = arguments.get("command")
+    if not isinstance(command, str) or command not in TEST_COMMANDS:
+        raise ToolError("请选择支持的测试命令：" + " 或 ".join(TEST_COMMANDS) + "。")
+
+    requested_directory = arguments.get("directory", ".")
+    directory = _workspace_path(requested_directory)
+    if not directory.is_dir():
+        raise ToolError("测试命令的工作目录不存在。")
+    _confirm_tool(context, ToolProposal(
+        "运行测试命令",
+        f"工作目录：{str(directory)!r}\n命令：{command}\nPython：{sys.executable!r}\n"
+        f"最多运行 {DEFAULT_TIMEOUT_SECONDS:g} 秒，保留 {DEFAULT_OUTPUT_BYTES // 1024} KiB 输出。"
+        "\n执行结果会显示在终端并发给模型。",
+    ))
+    if _workspace_path(requested_directory) != directory:
+        raise ToolError("工作目录在确认期间发生变化，请重新发起调用。")
+
+    try:
+        result = run_process(
+            [sys.executable, "-B", "-X", "utf8", "-m", *TEST_COMMANDS[command]],
+            workspace=WORKSPACE_ROOT, cwd=directory.relative_to(WORKSPACE_ROOT),
+            check_cancelled=context.check_cancelled,
+        )
+    except ExecutionError as error:
+        raise ToolError(str(error)) from None
+
+    lines = [f"退出码：{result.returncode}"]
+    if result.timed_out:
+        lines.append(f"运行超过 {DEFAULT_TIMEOUT_SECONDS:g} 秒，进程已终止。")
+    if result.output_truncated:
+        lines.append(f"输出超过 {DEFAULT_OUTPUT_BYTES // 1024} KiB，保留前 {DEFAULT_OUTPUT_BYTES // 1024} KiB。")
+    output = result.output.decode("utf-8", errors="replace").replace("\r\n", "\n")
+    # 保留换行和制表符，转义程序输出中的终端控制字符。
+    display = "".join(
+        ch if ch in "\n\t" or ch.isprintable() else ascii(ch)[1:-1] for ch in output
+    )
+    lines.extend(("命令输出：", display or "（无输出）"))
+    return "\n".join(lines)
+
+
 def _file_info(arguments: dict[str, object], _context: ToolContext) -> str:
     """查询文件的相对路径、大小和修改时间。"""
     if arguments.keys() != {"path"}:
@@ -667,6 +719,17 @@ SEARCH_DOCS = Tool(
     handler=_search_docs,
 )
 GET_SETTINGS_NAME = "get_settings"
+RUN_SHELL = Tool(
+    name="run_shell",
+    description="经用户确认后运行当前 Python 环境中的 unittest 或 pytest，返回退出码和输出。",
+    properties={
+        "command": {"type": "string", "enum": list(TEST_COMMANDS)},
+        "directory": {"type": "string", "description": "相对 StepBot 启动目录的工作目录，默认当前目录。"},
+    },
+    handler=_run_shell,
+    optional_parameters=("directory",),
+    previews_before_execution=True,
+)
 
 
 class ToolRegistry:
@@ -704,6 +767,7 @@ class ToolRegistry:
             (MANAGE_FILES_SETTING, (FILE_INFO, MOVE_FILE, DELETE_FILE)),
             (WAIT_SETTING, (wait_tool,)),
             (HELP_TOOLS_SETTING, (READ_DOCS, SEARCH_DOCS, settings_tool)),
+            (SHELL_SETTING, (RUN_SHELL,)),
         )
         tools = []
         ask_tools = set()
@@ -751,6 +815,7 @@ class ToolRegistry:
             (FILE_INFO.name, "文件管理"),
             (PATCH_TEXT.name, "补丁编辑"),
             (GET_SETTINGS_NAME, "设置与帮助"),
+            (RUN_SHELL.name, "Shell 测试"),
         )
         states = []
         for name, label in labels:
@@ -767,6 +832,7 @@ class ToolRegistry:
     def run(
         self, call: ToolCall, *, wait: Callable[[int], None] = sleep,
         approve_tool: Callable[[ToolProposal], bool] | None = None,
+        check_cancelled: Callable[[], None] | None = None,
     ) -> dict[str, str]:
         """按名称找到已启用的工具，解析参数后返回结果或错误。"""
         function = call["function"]
@@ -778,8 +844,8 @@ class ToolRegistry:
             arguments = json.loads(raw_arguments) if len(raw_arguments) <= tool.max_argument_chars else None
             if not isinstance(arguments, dict):
                 raise ToolError(f"工具参数必须是长度不超过 {tool.max_argument_chars} 字符的 JSON 对象。")
-            context = ToolContext(wait, approve_tool)
-            # 文件类修改由工具展示实际路径和改动预览，只需确认一次。
+            context = ToolContext(wait, approve_tool, check_cancelled)
+            # 提供专用预览的工具会自行请求确认，避免重复询问。
             if tool.name in self._ask_tools and not tool.previews_before_execution:
                 _confirm_tool(context, ToolProposal(
                     f"调用工具 {tool.name}",
