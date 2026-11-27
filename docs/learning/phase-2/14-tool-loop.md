@@ -18,7 +18,7 @@
 | --- | --- | --- |
 | 1 | Conversation.answer()，看请求循环和调用上限 | [chat.py](../../../stepbot/chat.py) |
 | 2 | _stream_content()，看如何按索引组装同批调用 | [model.py](../../../stepbot/model.py) |
-| 3 | ToolRegistry.run()，看参数如何交给工具 | [tools.py](../../../stepbot/tools.py) |
+| 3 | ToolRegistry.run()，看参数如何交给工具 | [registry.py](../../../stepbot/tools/registry.py) |
 
 ## 核心代码逐段讲解
 

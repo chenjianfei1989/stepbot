@@ -16,7 +16,7 @@
 
 | 阅读顺序 | 关注的位置 | 源码 |
 | --- | --- | --- |
-| 1 | _file_info()、_move_file() 和 _delete_file() | [tools.py](../../../stepbot/tools.py) |
+| 1 | _file_info()、_move_file() 和 _delete_file() | [files.py](../../../stepbot/tools/files.py) · [file_changes.py](../../../stepbot/tools/file_changes.py) |
 | 2 | ChatApp 的文件操作按钮 | [tui.py](../../../stepbot/tui.py) |
 | 3 | _show_reply() 的终端确认入口 | [main.py](../../../main.py) |
 
@@ -24,11 +24,11 @@
 
 ### 1. 把文件状态转换成可显示的数据
 
-当前源码 [tools.py](../../../stepbot/tools.py)
+当前源码 [files.py](../../../stepbot/tools/files.py)
 
 ```python
 return json.dumps({
-    "path": target.relative_to(WORKSPACE_ROOT).as_posix(),
+    "path": target.relative_to(workspace.WORKSPACE_ROOT).as_posix(),
     "size_bytes": version[2],
     "modified_at": datetime.fromtimestamp(version[3] / 1_000_000_000).astimezone().isoformat(),
 }, ensure_ascii=False)
@@ -38,7 +38,7 @@ return json.dumps({
 
 ### 2. 确认后再核对删除目标
 
-当前源码 [tools.py](../../../stepbot/tools.py)
+当前源码 [file_changes.py](../../../stepbot/tools/file_changes.py)
 
 ```python
 _confirm_tool(context, ToolProposal("永久删除文件", f"目标：{target}"))

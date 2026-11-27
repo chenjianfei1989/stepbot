@@ -16,7 +16,7 @@
 
 | 阅读顺序 | 关注的位置 | 源码 |
 | --- | --- | --- |
-| 1 | ToolRegistry.from_env()、_get_settings()、_help_documents() | [tools.py](../../../stepbot/tools.py) |
+| 1 | ToolRegistry.from_env()、_get_settings()、_help_documents() | [registry.py](../../../stepbot/tools/registry.py) · [help_tools.py](../../../stepbot/tools/help_tools.py) |
 | 2 | model_config_names() 与 read_settings() | [config.py](../../../stepbot/config.py) |
 | 3 | main() 的 profile 参数如何传入工具 | [main.py](../../../main.py) |
 | 4 | 自带工具帮助文档 | [help.md](../../../docs/help.md) |
@@ -25,26 +25,30 @@
 
 ### 1. 按允许公开的字段构造运行设置
 
-当前源码 [tools.py](../../../stepbot/tools.py)
+当前源码 [registry.py](../../../stepbot/tools/registry.py)
 
 ```python
-public_settings: dict[str, object] = {
+public_settings.update({
     "profile": profile,
     "model": read_settings({model_setting: ""})[model_setting].strip(),
-    "enabled_tools": sorted([tool.name for tool in tools] + [GET_SETTINGS_NAME]),
+    "enabled_tools": sorted(registry._tools),
+    "tools_requiring_approval": sorted(
+        tool.name for tool in registry._tools.values()
+        if tool.name in registry._ask_tools or tool.previews_before_execution
+    ),
     "model_request_timeout_seconds": REQUEST_TIMEOUT,
-}
+})
 ```
 
 字段由程序明确列出，包括当前 profile、模型、工具和请求超时。密钥和数据库密码不会出现在这个结果中。
 
 ### 2. 发现可查询的帮助文件
 
-当前源码 [tools.py](../../../stepbot/tools.py)
+当前源码 [help_tools.py](../../../stepbot/tools/help_tools.py)
 
 ```python
 def _help_documents() -> dict[str, Path]:
-    """发现随项目发布的 Markdown 帮助文档。"""
+    """列出 StepBot 自带 docs 根目录中的 Markdown 帮助文件。"""
     if not _is_direct_path(DOCS_ROOT):
         raise ToolError("无法访问 StepBot 自带的帮助文档。")
     return {

@@ -16,7 +16,7 @@
 
 | 阅读顺序 | 关注的位置 | 源码 |
 | --- | --- | --- |
-| 1 | CALCULATOR、_calculate()、ToolRegistry.run() | [tools.py](../../../stepbot/tools.py) |
+| 1 | CALCULATOR、_calculate()、ToolRegistry.run() | [builtin.py](../../../stepbot/tools/builtin.py) · [registry.py](../../../stepbot/tools/registry.py) |
 | 2 | 工具调用结构 ToolCall 与 ToolFunction | [model.py](../../../stepbot/model.py) |
 | 3 | Conversation.answer() 中构造工具结果的代码 | [chat.py](../../../stepbot/chat.py) |
 
@@ -24,7 +24,7 @@
 
 ### 1. 用字典保存运算函数
 
-当前源码 [tools.py](../../../stepbot/tools.py)
+当前源码 [builtin.py](../../../stepbot/tools/builtin.py)
 
 ```python
 OPERATIONS = {"add": add, "subtract": sub, "multiply": mul, "divide": truediv}
@@ -34,7 +34,7 @@ OPERATIONS = {"add": add, "subtract": sub, "multiply": mul, "divide": truediv}
 
 ### 2. 用 Decimal 执行模型选定的运算
 
-当前源码 [tools.py](../../../stepbot/tools.py)
+当前源码 [builtin.py](../../../stepbot/tools/builtin.py)
 
 ```python
 left = _decimal(arguments["left"])

@@ -18,7 +18,7 @@
 
 | 阅读顺序 | 关注的位置 | 源码 |
 | --- | --- | --- |
-| 1 | `_script_tool()` 生成参数说明，`_run_script()` 把子调用交给注册表 | [tools.py](../../../stepbot/tools.py) |
+| 1 | `_script_tool()` 生成参数说明，`_run_script()` 把子调用交给注册表 | [registry.py](../../../stepbot/tools/registry.py) |
 | 2 | `run_tool_script()` 校验、解析引用并组装输出 | [tool_script.py](../../../stepbot/tool_script.py) |
 | 3 | `Conversation.answer()` 中的 `reserve_calls()` | [chat.py](../../../stepbot/chat.py) |
 | 4 | 权限、额度、输出和无效引用的验证 | [test_tool_script.py](../../../tests/test_tool_script.py) |

@@ -25,15 +25,15 @@ class ShellToolTests(unittest.TestCase):
     def setUp(self) -> None:
         temporary = self.enterContext(TemporaryDirectory())
         self.workspace = Path(temporary).resolve()
-        self.enterContext(patch("stepbot.tools.WORKSPACE_ROOT", self.workspace))
+        self.enterContext(patch("stepbot.tools.workspace.WORKSPACE_ROOT", self.workspace))
 
     def registry(self, permission: str) -> ToolRegistry:
-        with patch("stepbot.tools.read_settings", return_value=TOOL_DEFAULTS | {SHELL_SETTING: permission}):
+        with patch("stepbot.tools.registry.read_settings", return_value=TOOL_DEFAULTS | {SHELL_SETTING: permission}):
             return ToolRegistry.from_env()
 
     def test_disabled_or_unapproved_tool_does_not_start_process(self) -> None:
         call = call_shell(command=self.command)
-        with patch("stepbot.tools.run_process") as run:
+        with patch("stepbot.tools.execution_tools.run_process") as run:
             disabled = self.registry("deny")
             self.assertEqual(disabled.definitions(), [])
             self.assertIn("error", disabled.run(call, approve_tool=lambda _: True))
@@ -48,7 +48,7 @@ class ShellToolTests(unittest.TestCase):
 
     def test_unsupported_command_or_directory_is_rejected_before_preview(self) -> None:
         registry = self.registry("ask")
-        with patch("stepbot.tools.run_process") as run:
+        with patch("stepbot.tools.execution_tools.run_process") as run:
             for call in (call_shell(command=self.command + " & echo unexpected"),
                          call_shell(command=self.command, directory=".."),
                          call_shell(command=self.command, directory="missing")):
@@ -82,7 +82,7 @@ class ShellToolTests(unittest.TestCase):
 
     def test_terminal_control_codes_are_escaped_and_limits_are_visible(self) -> None:
         outcome = ExecutionResult(1, b"\x1b[31mtest\r\n", timed_out=True, output_truncated=True)
-        with patch("stepbot.tools.run_process", return_value=outcome):
+        with patch("stepbot.tools.execution_tools.run_process", return_value=outcome):
             result = self.registry("ask").run(call_shell(command=self.command), approve_tool=lambda _: True)
         display = result["result"]
         self.assertIn("退出码：1", display)

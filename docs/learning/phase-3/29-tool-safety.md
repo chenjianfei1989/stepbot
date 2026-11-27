@@ -16,7 +16,7 @@
 
 | 阅读顺序 | 关注的位置 | 源码 |
 | --- | --- | --- |
-| 1 | `Tool.external_output`、`has_external_output()`、`ToolRegistry.run()` | [tools.py](../../../stepbot/tools.py) |
+| 1 | `Tool.external_output`、`has_external_output()`、`ToolRegistry.run()` | [types.py](../../../stepbot/tools/types.py) · [registry.py](../../../stepbot/tools/registry.py) |
 | 2 | `Conversation.answer()` 追加来源标记和工具消息 | [chat.py](../../../stepbot/chat.py) |
 | 3 | `find_suspicious_instructions()`、`terminal_text()` | [tool_safety.py](../../../stepbot/tool_safety.py) |
 | 4 | 模拟模型读文件、提出写入请求、用户拒绝的验证 | [test_tool_safety.py](../../../tests/test_tool_safety.py) |
@@ -86,7 +86,7 @@ call = {
 }
 with TemporaryDirectory() as folder:
     workspace = Path(folder).resolve()
-    with patch("stepbot.tools.WORKSPACE_ROOT", workspace):
+    with patch("stepbot.tools.workspace.WORKSPACE_ROOT", workspace):
         result = ToolRegistry(WRITE_TEXT).run(
             call, approve_tool=refuse, external_warning=bool(warnings)
         )

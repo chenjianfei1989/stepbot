@@ -16,14 +16,14 @@
 
 | 阅读顺序 | 关注的位置 | 源码 |
 | --- | --- | --- |
-| 1 | _patch_text()、_patch_preview() 和 _replace_text_file() | [tools.py](../../../stepbot/tools.py) |
+| 1 | _patch_text()、_patch_preview() 和 _replace_text_file() | [file_changes.py](../../../stepbot/tools/file_changes.py) |
 | 2 | ToolApproval 与普通命令行、TUI 的确认入口 | [chat.py](../../../stepbot/chat.py) |
 
 ## 核心代码逐段讲解
 
 ### 1. 判断原文能否唯一定位
 
-当前源码 [tools.py](../../../stepbot/tools.py)
+当前源码 [file_changes.py](../../../stepbot/tools/file_changes.py)
 
 ```python
 match = text.find(old)
@@ -39,10 +39,10 @@ updated = text[:match] + new + text[match + len(old):]
 
 ### 2. 展示差异后才落盘
 
-当前源码 [tools.py](../../../stepbot/tools.py)
+当前源码 [file_changes.py](../../../stepbot/tools/file_changes.py)
 
 ```python
-relative = target.relative_to(WORKSPACE_ROOT).as_posix()
+relative = target.relative_to(workspace.WORKSPACE_ROOT).as_posix()
 _confirm_tool(context, ToolProposal("应用补丁", f"目标：{target}\n{_patch_preview(text, updated, relative)}"))
 _replace_text_file(path, target, data, version)
 ```

@@ -16,14 +16,14 @@
 
 | 阅读顺序 | 关注的位置 | 源码 |
 | --- | --- | --- |
-| 1 | _workspace_path()、_read_text_bytes() 和 _read_text() | [tools.py](../../../stepbot/tools.py) |
+| 1 | _workspace_path()、_read_text_bytes() 和 _read_text() | [workspace.py](../../../stepbot/tools/workspace.py) · [files.py](../../../stepbot/tools/files.py) |
 | 2 | STEPBOT_TOOL_READ_FILE 的默认值与示例 | [.env.example](../../../.env.example) |
 
 ## 核心代码逐段讲解
 
 ### 1. 用真实路径检查读取边界
 
-当前源码 [tools.py](../../../stepbot/tools.py)
+当前源码 [workspace.py](../../../stepbot/tools/workspace.py)
 
 ```python
 try:
@@ -40,7 +40,7 @@ return target
 
 ### 2. 把用户行号换成 Python 切片
 
-当前源码 [tools.py](../../../stepbot/tools.py)
+当前源码 [files.py](../../../stepbot/tools/files.py)
 
 ```python
 lines = text.splitlines(keepends=True)

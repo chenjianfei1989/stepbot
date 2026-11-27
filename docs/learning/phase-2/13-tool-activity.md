@@ -17,7 +17,7 @@
 | 阅读顺序 | 关注的位置 | 源码 |
 | --- | --- | --- |
 | 1 | 普通命令行的队列分流和 --once 输出 | [main.py](../../../main.py) |
-| 2 | ToolActivity.__str__()，看提示如何生成 | [tools.py](../../../stepbot/tools.py) |
+| 2 | ToolActivity._summary() 和 __str__()，看提示如何生成 | [activity.py](../../../stepbot/tools/activity.py) |
 | 3 | Conversation.answer()，找出调用回调的时机 | [chat.py](../../../stepbot/chat.py) |
 | 4 | ChatApp._show_tool()，看 TUI 状态 | [tui.py](../../../stepbot/tui.py) |
 
@@ -25,10 +25,10 @@
 
 ### 1. 为工具执行结果选择显示格式
 
-当前源码 [tools.py](../../../stepbot/tools.py)
+当前源码 [activity.py](../../../stepbot/tools/activity.py)
 
 ```python
-def __str__(self) -> str:
+def _summary(self) -> str:
     if "error" in self.outcome:
         return f"工具 {self.name} 执行失败：{self.outcome['error']}"
     if self.name in (READ_TEXT.name, READ_DOCS.name):
@@ -38,7 +38,7 @@ def __str__(self) -> str:
     return f"工具 {self.name} 已执行，结果：{self.outcome['result']}"
 ```
 
-`str(activity)` 会经过 `__str__()`。计算器显示实际结果，普通文件读取和文档读取只显示字符数，搜索只显示匹配数，避免把长内容铺满活动区。
+`str(activity)` 会经过 `__str__()`，再由 `_summary()` 选择显示格式。计算器显示实际结果，普通文件读取和文档读取只显示字符数，搜索只显示匹配数，避免把长内容铺满活动区。
 
 ### 2. 在单次问答中分开工具提示和答案
 

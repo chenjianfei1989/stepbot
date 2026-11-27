@@ -16,8 +16,8 @@
 
 | 阅读顺序 | 关注的位置 | 源码 |
 | --- | --- | --- |
-| 1 | `TEST_COMMANDS` 和 `RUN_SHELL` | [tools.py](../../../stepbot/tools.py) |
-| 2 | `_run_shell()` 预览和复查目录，`_execute_python()` 整理结果 | [tools.py](../../../stepbot/tools.py) |
+| 1 | `TEST_COMMANDS` 和 `RUN_SHELL` | [execution_tools.py](../../../stepbot/tools/execution_tools.py) |
+| 2 | `_run_shell()` 预览和复查目录，`_execute_python()` 整理结果 | [execution_tools.py](../../../stepbot/tools/execution_tools.py) |
 | 3 | `run_process()` 与 `Conversation.answer()` 传入的取消回调 | [execution.py](../../../stepbot/execution.py) · [chat.py](../../../stepbot/chat.py) |
 | 4 | 审批、无效参数和真实测试进程的验证 | [test_shell_tool.py](../../../tests/test_shell_tool.py) |
 
@@ -84,7 +84,7 @@ with TemporaryDirectory() as folder:
             "arguments": json.dumps({"command": "python -m unittest discover -s tests"}),
         },
     }
-    with patch("stepbot.tools.WORKSPACE_ROOT", workspace):
+    with patch("stepbot.tools.workspace.WORKSPACE_ROOT", workspace):
         outcome = ToolRegistry(RUN_SHELL).run(call, approve_tool=lambda proposal: True)
     assert "退出码：0" in outcome["result"]
     assert "Ran 1 test" in outcome["result"]

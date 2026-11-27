@@ -1,0 +1,32 @@
+"""将工具活动及外部内容提醒格式化为终端提示。"""
+
+import json
+from dataclasses import dataclass
+
+from ..tool_safety import terminal_text
+from .files import LIST_FILES, READ_TEXT, SEARCH_TEXT
+from .help_tools import READ_DOCS, SEARCH_DOCS
+
+
+@dataclass(frozen=True)
+class ToolActivity:
+    """将一次工具调用的结果或错误格式化成终端提示。"""
+
+    name: str
+    outcome: dict[str, str]
+    warnings: tuple[str, ...] = ()
+
+    def __str__(self) -> str:
+        summary = terminal_text(self._summary())
+        if self.warnings:
+            return f"外部内容含可疑指令（{'、'.join(self.warnings)}）。\n{summary}"
+        return summary
+
+    def _summary(self) -> str:
+        if "error" in self.outcome:
+            return f"工具 {self.name} 执行失败：{self.outcome['error']}"
+        if self.name in (READ_TEXT.name, READ_DOCS.name):
+            return f"工具 {self.name} 已读取文本（{len(self.outcome['result'])} 字符）"
+        if self.name in (LIST_FILES.name, SEARCH_TEXT.name, SEARCH_DOCS.name):
+            return f"工具 {self.name} 已完成，返回 {len(json.loads(self.outcome['result'])['matches'])} 条结果"
+        return f"工具 {self.name} 已执行，结果：{self.outcome['result']}"

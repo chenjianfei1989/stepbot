@@ -16,31 +16,32 @@
 
 | 阅读顺序 | 关注的位置 | 源码 |
 | --- | --- | --- |
-| 1 | _find_files() 和 _is_direct_path() | [tools.py](../../../stepbot/tools.py) |
-| 2 | LIST_FILES、SEARCH_TEXT 与 ToolRegistry.from_env() | [config.py](../../../stepbot/config.py) |
+| 1 | _find_files() 和 _is_direct_path() | [files.py](../../../stepbot/tools/files.py) · [workspace.py](../../../stepbot/tools/workspace.py) |
+| 2 | LIST_FILES、SEARCH_TEXT 与 ToolRegistry.from_env() | [files.py](../../../stepbot/tools/files.py) · [registry.py](../../../stepbot/tools/registry.py) |
 
 ## 核心代码逐段讲解
 
 ### 1. 筛选文件名并决定是否继续读内容
 
-当前源码 [tools.py](../../../stepbot/tools.py)
+当前源码 [files.py](../../../stepbot/tools/files.py)
 
 ```python
 if not fnmatch(name, pattern):
     continue
 target = current_path / name
-if not _is_direct_path(target) or not target.is_file():
+if _is_private_path(target) or not _is_direct_path(target) or not target.is_file():
     continue
-relative = target.relative_to(WORKSPACE_ROOT).as_posix()
+relative = target.relative_to(workspace.WORKSPACE_ROOT).as_posix()
 if not search_text:
     matches.append({"path": relative})
+    continue
 ```
 
 文件名先通过通配规则，再确认目标是一份普通文件。纯列表模式加入一个 `path` 即可，搜索模式会继续进入文件读取分支。
 
 ### 2. 给匹配行附上从 1 开始的编号
 
-当前源码 [tools.py](../../../stepbot/tools.py)
+当前源码 [files.py](../../../stepbot/tools/files.py)
 
 ```python
 for number, line in enumerate(text.splitlines(), 1):

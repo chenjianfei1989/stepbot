@@ -16,8 +16,8 @@
 
 | 阅读顺序 | 关注的位置 | 源码 |
 | --- | --- | --- |
-| 1 | `PYTHON_INFO`、`RUN_PYTHON` 和注册分组 | [tools.py](../../../stepbot/tools.py) |
-| 2 | `_python_info()`、`_run_python()`、`_python_output_entries()` | [tools.py](../../../stepbot/tools.py) |
+| 1 | `PYTHON_INFO`、`RUN_PYTHON` 和注册分组 | [execution_tools.py](../../../stepbot/tools/execution_tools.py) · [registry.py](../../../stepbot/tools/registry.py) |
+| 2 | `_python_info()`、`_run_python()`、`_python_output_entries()` | [execution_tools.py](../../../stepbot/tools/execution_tools.py) |
 | 3 | 共用进程执行的 `run_process()` | [execution.py](../../../stepbot/execution.py) |
 | 4 | 拒绝、独立目录和部分输出的验证 | [test_python_tool.py](../../../tests/test_python_tool.py) |
 
@@ -76,7 +76,7 @@ call = {
 }
 with TemporaryDirectory() as folder:
     workspace = Path(folder).resolve()
-    with patch("stepbot.tools.WORKSPACE_ROOT", workspace):
+    with patch("stepbot.tools.workspace.WORKSPACE_ROOT", workspace):
         outcome = ToolRegistry(RUN_PYTHON).run(call, approve_tool=lambda proposal: True)
     assert "退出码：0" in outcome["result"]
     (output_file,) = (workspace / PYTHON_RUNS_DIR).glob("*/hello.txt")

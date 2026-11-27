@@ -33,7 +33,7 @@ class ToolScriptTests(unittest.TestCase):
         settings = TOOL_DEFAULTS | {
             CALCULATOR_SETTING: calculator, TOOL_SCRIPT_SETTING: script, PYTHON_SETTING: "allow",
         }
-        with patch("stepbot.tools.read_settings", return_value=settings):
+        with patch("stepbot.tools.registry.read_settings", return_value=settings):
             return ToolRegistry.from_env()
 
     def test_chains_results_and_returns_outputs_only(self) -> None:
@@ -85,7 +85,7 @@ class ToolScriptTests(unittest.TestCase):
         oversized_number = "1" * 5000
         call = tool_call(RUN_SCRIPT_NAME, {})
         call["function"]["arguments"] = '{"number": ' + oversized_number + "}"
-        with patch("stepbot.tools.json.loads", side_effect=ValueError("integer too long")):
+        with patch("stepbot.tools.registry.json.loads", side_effect=ValueError("integer too long")):
             self.assertIn("JSON", self.registry().run(call)["error"])
 
     def test_conversation_counts_script_steps_against_turn_limit(self) -> None:

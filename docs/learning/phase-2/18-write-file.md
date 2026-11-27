@@ -16,7 +16,7 @@
 
 | 阅读顺序 | 关注的位置 | 源码 |
 | --- | --- | --- |
-| 1 | _write_text()、_confirm_tool() 和 _replace_text_file() | [tools.py](../../../stepbot/tools.py) |
+| 1 | _write_text()、_confirm_tool() 和 _replace_text_file() | [file_changes.py](../../../stepbot/tools/file_changes.py) · [types.py](../../../stepbot/tools/types.py) |
 | 2 | ToolApproval，了解确认如何跨线程传回 | [chat.py](../../../stepbot/chat.py) |
 | 3 | _show_reply() 中的 ToolApproval 分支 | [main.py](../../../main.py) |
 | 4 | ChatApp._show_tool_approval() | [tui.py](../../../stepbot/tui.py) |
@@ -25,7 +25,7 @@
 
 ### 1. 预览目标和完整内容后才写
 
-当前源码 [tools.py](../../../stepbot/tools.py)
+当前源码 [file_changes.py](../../../stepbot/tools/file_changes.py)
 
 ```python
 try:
@@ -45,7 +45,7 @@ _replace_text_file(arguments["path"], target, data, version)
 
 ### 2. 写入临时文件后复核目标状态
 
-当前源码 [tools.py](../../../stepbot/tools.py)
+当前源码 [file_changes.py](../../../stepbot/tools/file_changes.py)
 
 ```python
 with NamedTemporaryFile(dir=target.parent, prefix=".stepbot-write-", delete=False) as stream:

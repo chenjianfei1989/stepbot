@@ -24,11 +24,11 @@ class PythonToolTests(unittest.TestCase):
     def setUp(self) -> None:
         temporary = self.enterContext(TemporaryDirectory())
         self.workspace = Path(temporary).resolve()
-        self.enterContext(patch("stepbot.tools.WORKSPACE_ROOT", self.workspace))
+        self.enterContext(patch("stepbot.tools.workspace.WORKSPACE_ROOT", self.workspace))
         self.runs = self.workspace / PYTHON_RUNS_DIR
 
     def registry(self, permission: str) -> ToolRegistry:
-        with patch("stepbot.tools.read_settings", return_value=TOOL_DEFAULTS | {PYTHON_SETTING: permission}):
+        with patch("stepbot.tools.registry.read_settings", return_value=TOOL_DEFAULTS | {PYTHON_SETTING: permission}):
             return ToolRegistry.from_env()
 
     def test_environment_info_contains_only_public_fields(self) -> None:

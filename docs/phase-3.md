@@ -104,7 +104,7 @@ python main.py --credentials list
 | 1 | [main.py](../main.py)、[tui.py](../stepbot/tui.py) | `_show_reply()` 和 `_ask_model()` 把后台确认请求交给前台。凭据管理从 `_manage_credentials()` 进入。 |
 | 2 | [chat.py](../stepbot/chat.py) | `Conversation.answer()` 协调模型、工具和保存。内部的 `reserve_calls()` 用 `nonlocal` 更新同一轮的调用计数。 |
 | 3 | [config.py](../stepbot/config.py)、[credentials.py](../stepbot/credentials.py) | `read_settings()` 处理读取顺序，凭据模块调用 DPAPI 加解密。 |
-| 4 | [tools.py](../stepbot/tools.py) | `ToolRegistry.run()` 校验工具和参数。需要具体预览的工具通过 `ToolProposal` 和确认回调拿到用户决定。 |
+| 4 | [registry.py](../stepbot/tools/registry.py) · [types.py](../stepbot/tools/types.py) | `ToolRegistry.run()` 校验工具和参数。需要具体预览的工具通过 `ToolProposal` 和确认回调拿到用户决定。 |
 | 5 | [execution.py](../stepbot/execution.py)、[_windows_job.py](../stepbot/_windows_job.py) | `run_process()` 启动进程、分块读输出，并在退出、超时或中止时清理。 |
 | 6 | [tool_script.py](../stepbot/tool_script.py) | `run_tool_script()` 先校验所有步骤，把 `from` 替换成实际结果，并按 `outputs` 返回。 |
 | 7 | [tool_safety.py](../stepbot/tool_safety.py) | `find_suspicious_instructions()` 生成规则提示，`terminal_text()` 转义终端控制字符。 |

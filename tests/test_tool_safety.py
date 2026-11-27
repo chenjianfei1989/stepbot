@@ -72,7 +72,7 @@ class ToolSafetyTests(unittest.TestCase):
                     notices.append(proposal.preview())
                     return False
 
-                with patch("stepbot.tools.WORKSPACE_ROOT", workspace):
+                with patch("stepbot.tools.workspace.WORKSPACE_ROOT", workspace):
                     conversation = Conversation(Model(), Sessions(), None, ToolRegistry(READ_TEXT, WRITE_TEXT))
                     reply = conversation.answer("请总结 notes.txt", on_tool=activities.append, approve_tool=refuse)
 

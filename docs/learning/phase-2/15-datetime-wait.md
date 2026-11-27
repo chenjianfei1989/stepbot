@@ -16,7 +16,7 @@
 
 | 阅读顺序 | 关注的位置 | 源码 |
 | --- | --- | --- |
-| 1 | _current_datetime()、_wait_seconds() 和等待工具注册 | [tools.py](../../../stepbot/tools.py) |
+| 1 | _current_datetime()、_wait_seconds() 和等待工具注册 | [builtin.py](../../../stepbot/tools/builtin.py) · [registry.py](../../../stepbot/tools/registry.py) |
 | 2 | TurnControl.wait()，看中止信号如何唤醒等待 | [chat.py](../../../stepbot/chat.py) |
 | 3 | parse_wait_limit()，看配置上限如何验证 | [config.py](../../../stepbot/config.py) |
 
@@ -24,7 +24,7 @@
 
 ### 1. 读取带本机时区的当前时间
 
-当前源码 [tools.py](../../../stepbot/tools.py)
+当前源码 [builtin.py](../../../stepbot/tools/builtin.py)
 
 ```python
 def _current_datetime(arguments: dict[str, object], _context: ToolContext) -> str:
@@ -38,7 +38,7 @@ def _current_datetime(arguments: dict[str, object], _context: ToolContext) -> st
 
 ### 2. 校验秒数后等待
 
-当前源码 [tools.py](../../../stepbot/tools.py)
+当前源码 [builtin.py](../../../stepbot/tools/builtin.py)
 
 ```python
 seconds = arguments.get("seconds")
