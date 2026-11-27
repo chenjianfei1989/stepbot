@@ -17,6 +17,7 @@ from operator import add, mul, sub, truediv
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from time import sleep
+from uuid import uuid4
 
 from .config import (
     CALCULATOR_SETTING,
@@ -25,6 +26,7 @@ from .config import (
     HELP_TOOLS_SETTING,
     MANAGE_FILES_SETTING,
     PATCH_FILE_SETTING,
+    PYTHON_SETTING,
     READ_FILE_SETTING,
     SEARCH_FILES_SETTING,
     SHELL_SETTING,
@@ -48,6 +50,9 @@ DOCS_ROOT = Path(__file__).resolve().parent.parent / "docs"
 MAX_TEXT_BYTES = 64 * 1024
 MAX_SCAN_ENTRIES = 2000
 MAX_SEARCH_RESULTS = 50
+PYTHON_RUNS_DIR = ".stepbot-runs"
+MAX_PYTHON_CODE_BYTES = 8 * 1024
+MAX_PYTHON_OUTPUT_ENTRIES = 20
 TEST_COMMANDS = {
     "python -m unittest discover -s tests": ("unittest", "discover", "-s", "tests"),
     "python -m pytest": ("pytest",),
@@ -492,11 +497,15 @@ def _run_shell(arguments: dict[str, object], context: ToolContext) -> str:
     if _workspace_path(requested_directory) != directory:
         raise ToolError("工作目录在确认期间发生变化，请重新发起调用。")
 
+    return _execute_python(["-m", *TEST_COMMANDS[command]], directory, context)
+
+
+def _execute_python(arguments: list[str], directory: Path, context: ToolContext) -> str:
+    """用统一的限制执行 Python，并整理退出码和可显示的输出。"""
     try:
         result = run_process(
-            [sys.executable, "-B", "-X", "utf8", "-m", *TEST_COMMANDS[command]],
-            workspace=WORKSPACE_ROOT, cwd=directory.relative_to(WORKSPACE_ROOT),
-            check_cancelled=context.check_cancelled,
+            [sys.executable, "-B", "-X", "utf8", *arguments], workspace=WORKSPACE_ROOT,
+            cwd=directory.relative_to(WORKSPACE_ROOT), check_cancelled=context.check_cancelled,
         )
     except ExecutionError as error:
         raise ToolError(str(error)) from None
@@ -513,6 +522,80 @@ def _run_shell(arguments: dict[str, object], context: ToolContext) -> str:
     )
     lines.extend(("命令输出：", display or "（无输出）"))
     return "\n".join(lines)
+
+
+def _python_info(arguments: dict[str, object], _context: ToolContext) -> str:
+    """报告 Python 版本和执行限制。"""
+    if arguments:
+        raise ToolError("Python 运行环境查询不接受参数。")
+    return json.dumps({
+        "python_version": sys.version.split()[0],
+        "platform": sys.platform,
+        "timeout_seconds": DEFAULT_TIMEOUT_SECONDS,
+        "max_output_bytes": DEFAULT_OUTPUT_BYTES,
+        "max_code_bytes": MAX_PYTHON_CODE_BYTES,
+        "output_root": PYTHON_RUNS_DIR,
+    }, ensure_ascii=False)
+
+
+def _python_output_entries(directory: Path) -> str:
+    """预览输出目录下的文件和子目录，限制扫描数量。"""
+    names = []
+    try:
+        if not _is_direct_path(directory):
+            raise OSError
+        with os.scandir(directory) as entries:
+            for index, entry in enumerate(entries):
+                if index == MAX_PYTHON_OUTPUT_ENTRIES:
+                    names.append("（仅查看前 20 个目录条目）")
+                    break
+                target = Path(entry.path)
+                if not _is_direct_path(target):
+                    continue
+                if entry.is_dir(follow_symlinks=False):
+                    names.append(f"{entry.name!r}（目录）")
+                elif entry.is_file(follow_symlinks=False):
+                    names.append(repr(entry.name))
+    except OSError:
+        return "无法查看输出目录。"
+    return "\n".join(names) or "（无生成文件）"
+
+
+def _run_python(arguments: dict[str, object], context: ToolContext) -> str:
+    """确认完整代码后，以单独的工作目录运行并报告生成的文件。"""
+    code = arguments.get("code")
+    if arguments.keys() != {"code"} or not isinstance(code, str) or not code.strip():
+        raise ToolError("请提供非空的 Python 代码 code。")
+    code = code.replace("\r\n", "\n")
+    if any(ch not in "\n\t" and not ch.isprintable() for ch in code):
+        raise ToolError("代码包含无法在确认预览中显示的字符。")
+    if len(code.encode("utf-8")) > MAX_PYTHON_CODE_BYTES:
+        raise ToolError(f"Python 代码最多支持 {MAX_PYTHON_CODE_BYTES // 1024} KiB。")
+
+    relative = (Path(PYTHON_RUNS_DIR) / f"python-{uuid4().hex}").as_posix()
+    directory = WORKSPACE_ROOT / relative
+    if _workspace_path(relative) != directory:
+        raise ToolError("Python 输出目录存在路径重定向。")
+    _confirm_tool(context, ToolProposal(
+        "执行 Python 代码",
+        f"输出目录：{directory.as_posix()}\n"
+        f"最多运行 {DEFAULT_TIMEOUT_SECONDS:g} 秒，保留 {DEFAULT_OUTPUT_BYTES // 1024} KiB 输出。\n"
+        "代码以当前用户权限运行，执行结果会发给模型。\n\n"
+        f"代码：\n{code}",
+    ))
+    if _workspace_path(relative) != directory:
+        raise ToolError("Python 输出目录在确认期间发生变化，请重新发起调用。")
+    if context.check_cancelled is not None:
+        context.check_cancelled()
+    try:
+        directory.parent.mkdir(exist_ok=True)
+        directory.mkdir()
+    except OSError:
+        raise ToolError("无法创建 Python 输出目录。") from None
+
+    # 相对路径生成的文件保存在预览目录，-I 让 Python 忽略外部 Python 配置。
+    result = _execute_python(["-I", "-u", "-c", code], directory, context)
+    return f"{result}\n输出目录：{directory.as_posix()}\n目录内容：\n{_python_output_entries(directory)}"
 
 
 def _file_info(arguments: dict[str, object], _context: ToolContext) -> str:
@@ -730,6 +813,22 @@ RUN_SHELL = Tool(
     optional_parameters=("directory",),
     previews_before_execution=True,
 )
+PYTHON_INFO = Tool(
+    name="python_info",
+    description="查询 Python 版本、平台、输出目录名称和运行限制。",
+    properties={},
+    handler=_python_info,
+)
+RUN_PYTHON = Tool(
+    name="run_python",
+    description="经用户确认后执行一段 Python 测试代码，返回退出码、输出和生成文件的目录。",
+    properties={
+        "code": {"type": "string", "description": "完整的 Python 代码。相对路径生成的文件留在输出目录。"},
+    },
+    handler=_run_python,
+    max_argument_chars=6 * MAX_PYTHON_CODE_BYTES + 512,
+    previews_before_execution=True,
+)
 
 
 class ToolRegistry:
@@ -768,6 +867,7 @@ class ToolRegistry:
             (WAIT_SETTING, (wait_tool,)),
             (HELP_TOOLS_SETTING, (READ_DOCS, SEARCH_DOCS, settings_tool)),
             (SHELL_SETTING, (RUN_SHELL,)),
+            (PYTHON_SETTING, (PYTHON_INFO, RUN_PYTHON)),
         )
         tools = []
         ask_tools = set()
@@ -816,6 +916,7 @@ class ToolRegistry:
             (PATCH_TEXT.name, "补丁编辑"),
             (GET_SETTINGS_NAME, "设置与帮助"),
             (RUN_SHELL.name, "Shell 测试"),
+            (RUN_PYTHON.name, "Python 执行"),
         )
         states = []
         for name, label in labels:

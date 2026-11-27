@@ -11,3 +11,4 @@ gen
 /.env
 /.env.stepbot-*.tmp
 /.stepbot-credentials/
+/.stepbot-runs/

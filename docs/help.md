@@ -14,10 +14,11 @@
 | `STEPBOT_TOOL_PATCH_FILE` | `patch_text_file` 预览一处文本差异，确认后应用。 |
 | `STEPBOT_TOOL_HELP` | `get_settings` 查询非敏感运行设置，`read_docs` 列出或读取帮助，`search_docs` 搜索帮助。 |
 | `STEPBOT_TOOL_SHELL` | `run_shell` 经过确认后运行工作区测试。 |
+| `STEPBOT_TOOL_PYTHON` | `python_info` 查看运行环境，`run_python` 经确认后执行 Python 代码。 |
 
 每个工具开关接受三种权限。原有的 `true` 等同于 `allow`，`false` 等同于 `deny`。
 
-- `allow` 将工具提供给模型。文件修改和运行测试命令始终需要确认。
+- `allow` 将工具提供给模型。文件修改、运行测试命令和执行 Python 代码始终需要确认。
 - `deny` 停用工具，模型看不到该工具，收到的同名调用也会被拒绝。
 - `ask` 将工具提供给模型，执行前先显示工具名和参数。文件修改使用具体的改动预览，每次只确认一次。
 
@@ -34,3 +35,11 @@
 在 `.env` 设置 `STEPBOT_TOOL_SHELL=ask`，重启后在 `你：` 后输入「请用 Shell 工具运行 `python -m unittest discover -s tests`」。确认预览里的命令与工作目录后，普通命令行输入 `y`，TUI 点击「确认操作」。
 
 Shell 工具接受 `python -m unittest discover -s tests` 和 `python -m pytest`，使用启动 StepBot 的 Python 解释器。运行后一条命令需要当前环境已安装 pytest。工具在工作区内启动测试，最多运行 30 秒并保留前 64 KiB 输出。退出码和输出会显示在终端，并发给模型用于总结。
+
+## 执行 Python 代码
+
+在 `.env` 设置 `STEPBOT_TOOL_PYTHON=ask`，重启后可输入「查看 Python 运行环境」，或试一条会生成文件的请求：
+
+> 请用 Python 创建 `hello.txt`，写入 `Hello, StepBot!`，并打印文件名。
+
+确认预览中的完整代码后，普通命令行输入 `y`，TUI 点击「确认操作」。每次运行从工作区 `.stepbot-runs/` 下的独立目录启动。用相对路径创建的文件会留在该目录，终端会显示路径和目录内容。进程以当前用户权限运行，代码上限为 8 KiB，运行时间上限为 30 秒，输出上限为 64 KiB。退出码、输出和生成文件的名称会返回给模型。
