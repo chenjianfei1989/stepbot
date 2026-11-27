@@ -17,7 +17,7 @@
 | 阅读顺序 | 关注的位置 | 源码 |
 | --- | --- | --- |
 | 1 | _parse_settings()、read_settings() 和 _save_settings() | [config.py](../../../stepbot/config.py) |
-| 2 | main() 中的 --configure 分支 | [main.py](../../../main.py) |
+| 2 | `main()` 的 `--configure` 分支与 `_run_configuration()` | [main.py](../../../main.py) |
 | 3 | 配置项及默认值 | [.env.example](../../../.env.example) |
 
 ## 核心代码逐段讲解

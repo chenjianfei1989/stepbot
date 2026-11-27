@@ -16,9 +16,9 @@
 
 | 阅读顺序 | 关注的位置 | 源码 |
 | --- | --- | --- |
-| 1 | main() 中的 /new 分支 | [main.py](../../../main.py) |
+| 1 | `_run_interactive()` 中的 `/new` 分支 | [main.py](../../../main.py) |
 | 2 | Conversation.start_new()，看内存与持久化的切换顺序 | [chat.py](../../../stepbot/chat.py) |
-| 3 | SessionStore.create()，看新会话 ID 怎样生成 | [tui.py](../../../stepbot/tui.py) |
+| 3 | SessionStore.create()，看新会话 ID 怎样生成 | [session.py](../../../stepbot/session.py) |
 
 ## 核心代码逐段讲解
 

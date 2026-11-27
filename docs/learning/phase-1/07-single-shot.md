@@ -16,7 +16,7 @@
 
 | 阅读顺序 | 关注的位置 | 源码 |
 | --- | --- | --- |
-| 1 | main() 的参数解析、标准输入和单次回复分支 | [main.py](../../../main.py) |
+| 1 | `_parse_args()` 选择模式，`_read_once_question()` 读取问题，`_run_once()` 输出回复 | [main.py](../../../main.py) |
 | 2 | Conversation.answer() 的共享会话逻辑 | [chat.py](../../../stepbot/chat.py) |
 
 ## 核心代码逐段讲解
@@ -29,11 +29,15 @@
 mode = parser.add_mutually_exclusive_group()
 mode.add_argument("--once", metavar="问题", help="回答一个问题后退出，使用 - 从标准输入读取")
 mode.add_argument("--configure", action="store_true", help="在终端创建或更新项目的 .env")
+mode.add_argument(
+    "--credentials", choices=("list", "set-model", "set-db"),
+    help="列出已保存的凭据名称，或录入模型密钥和 MySQL 密码",
+)
 mode.add_argument("--tui", action="store_true", help="打开支持多行编辑和历史浏览的终端界面")
 args = parser.parse_args()
 ```
 
-`--once`、`--configure` 和 `--tui` 属于同一个组，最多只能有一种。`--resume` 等普通参数由解析器另行添加。
+`--once`、`--configure`、`--credentials` 和 `--tui` 属于同一个组，最多只能选一种。`--resume` 等普通参数由解析器另行添加。
 
 ### 2. 从标准输入读取整段文本
 
@@ -46,13 +50,10 @@ if question == "-":
             sys.stdin.reconfigure(encoding="utf-8-sig")
         question = sys.stdin.read()
     except (OSError, UnicodeError):
-        print("StepBot：无法读取标准输入，请检查输入是否为 UTF-8。", file=sys.stderr)
-        return 2
-    except KeyboardInterrupt:
-        return 130
+        raise ConfigError("无法读取标准输入，请检查输入是否为 UTF-8。") from None
 ```
 
-CLI 约定 `-` 是从标准输入读文本的标记。遇到重定向输入时选择 `utf-8-sig`，可以读取 UTF-8 文本并去掉开头可选的 BOM。
+CLI 约定 `-` 是从标准输入读文本的标记。遇到重定向输入时选择 `utf-8-sig`，可以读取 UTF-8 文本并去掉开头可选的 BOM。读取失败时，`main()` 捕获 `ConfigError`，把诊断写入 stderr，并返回退出码 `2`。
 
 ## Python 语法专题
 

@@ -100,8 +100,8 @@ def _manage_credentials(action: str, profile: str) -> None:
     print(f"已保存凭据 {name}。")
 
 
-def main() -> int:
-    """解析命令行参数，管理配置和凭据，或进入指定的对话模式。"""
+def _parse_args() -> argparse.Namespace:
+    """解析启动参数，并检查会话恢复能否与所选模式一起使用。"""
     parser = argparse.ArgumentParser(description="在终端与 StepBot 对话。")
     parser.add_argument("--resume", metavar="会话ID", help="恢复并继续指定的本地会话")
     parser.add_argument(
@@ -117,83 +117,79 @@ def main() -> int:
     )
     mode.add_argument("--tui", action="store_true", help="打开支持多行编辑和历史浏览的终端界面")
     args = parser.parse_args()
-    if args.credentials:
-        if args.resume is not None:
+    if args.resume is not None:
+        if args.credentials:
             parser.error("--credentials 不能和 --resume 一起使用")
-        try:
-            _manage_credentials(args.credentials, args.profile)
-        except (ConfigError, CredentialError) as error:
-            print(f"StepBot：{error}", file=sys.stderr)
-            return 2
-        except (EOFError, KeyboardInterrupt):
-            print("\nStepBot：凭据录入已取消。", file=sys.stderr)
-            return 130
-        return 0
-    if args.configure:
-        if args.resume is not None:
+        if args.configure:
             parser.error("--configure 不能和 --resume 一起使用")
-        try:
-            configure(args.profile)
-        except ConfigError as error:
-            print(f"StepBot：{error}", file=sys.stderr)
-            return 2
-        except (EOFError, KeyboardInterrupt):
-            print("\nStepBot：配置已取消。", file=sys.stderr)
-            return 130
-        return 0
+    return args
 
-    question: str | None = args.once
 
-    if question is not None:
-        # 输出重定向到文件或管道时使用 UTF-8，避免中文回复被错误编码。
-        if not sys.stdout.isatty():
-            sys.stdout.reconfigure(encoding="utf-8")
-        if not sys.stderr.isatty():
-            sys.stderr.reconfigure(encoding="utf-8")
-        if question == "-":
-            try:
-                if not sys.stdin.isatty():
-                    sys.stdin.reconfigure(encoding="utf-8-sig")
-                question = sys.stdin.read()
-            except (OSError, UnicodeError):
-                print("StepBot：无法读取标准输入，请检查输入是否为 UTF-8。", file=sys.stderr)
-                return 2
-            except KeyboardInterrupt:
-                return 130
-        if not question.strip():
-            print("StepBot：单次问答需要一个非空问题。", file=sys.stderr)
-            return 2
-
+def _run_credentials(action: str, profile: str) -> int:
+    """处理凭据命令的退出状态。"""
     try:
-        model = ModelClient.from_env(args.profile)
-        tools = ToolRegistry.from_env(args.profile)
-        conversation = Conversation(model, SessionStore(), args.resume, tools)
-    except (ConfigError, ModelError, SessionError) as error:
-        print(f"StepBot：{error}", file=sys.stdout if question is None else sys.stderr)
-        return 1
+        _manage_credentials(action, profile)
+    except (ConfigError, CredentialError) as error:
+        print(f"StepBot：{error}", file=sys.stderr)
+        return 2
+    except (EOFError, KeyboardInterrupt):
+        print("\nStepBot：凭据录入已取消。", file=sys.stderr)
+        return 130
+    return 0
 
-    if question is not None:
-        if tools.enabled:
-            print(f"StepBot：{conversation.tool_status}", file=sys.stderr)
+
+def _run_configuration(profile: str) -> int:
+    """运行配置向导并返回对应的退出码。"""
+    try:
+        configure(profile)
+    except ConfigError as error:
+        print(f"StepBot：{error}", file=sys.stderr)
+        return 2
+    except (EOFError, KeyboardInterrupt):
+        print("\nStepBot：配置已取消。", file=sys.stderr)
+        return 130
+    return 0
+
+
+def _read_once_question(question: str) -> str:
+    """准备单次问答的终端编码，并读取参数或标准输入中的问题。"""
+    # 输出重定向到文件或管道时使用 UTF-8，避免中文回复被错误编码。
+    if not sys.stdout.isatty():
+        sys.stdout.reconfigure(encoding="utf-8")
+    if not sys.stderr.isatty():
+        sys.stderr.reconfigure(encoding="utf-8")
+    if question == "-":
         try:
-            reply = conversation.answer(
-                question, on_tool=lambda activity: print(f"StepBot：{activity}", file=sys.stderr)
-            )
-        except (ModelError, SessionError) as error:
-            print(f"StepBot：{error}", file=sys.stderr)
-            return 1
-        except (KeyboardInterrupt, TurnCancelled):
-            return 130
-        print(reply)
-        return 0
+            if not sys.stdin.isatty():
+                sys.stdin.reconfigure(encoding="utf-8-sig")
+            question = sys.stdin.read()
+        except (OSError, UnicodeError):
+            raise ConfigError("无法读取标准输入，请检查输入是否为 UTF-8。") from None
+    if not question.strip():
+        raise ConfigError("单次问答需要一个非空问题。")
+    return question
 
-    if args.tui:
-        from stepbot.tui import ChatApp
 
-        ChatApp(conversation, args.profile).run()
-        return 0
+def _run_once(conversation: Conversation, question: str, *, tools_enabled: bool) -> int:
+    """运行一次问答，将回复和工具提示分别写到标准输出和标准错误。"""
+    if tools_enabled:
+        print(f"StepBot：{conversation.tool_status}", file=sys.stderr)
+    try:
+        reply = conversation.answer(
+            question, on_tool=lambda activity: print(f"StepBot：{activity}", file=sys.stderr)
+        )
+    except (ModelError, SessionError) as error:
+        print(f"StepBot：{error}", file=sys.stderr)
+        return 1
+    except (KeyboardInterrupt, TurnCancelled):
+        return 130
+    print(reply)
+    return 0
 
-    status = "已恢复会话" if args.resume is not None else "当前会话"
+
+def _run_interactive(conversation: Conversation, *, resumed: bool) -> int:
+    """在普通终端循环读取消息，处理聊天命令并显示回复。"""
+    status = "已恢复会话" if resumed else "当前会话"
     print("StepBot 已启动。输入 /new 开启新会话，输入 /exit 退出。")
     print("回复生成时按 Ctrl+C 可中止本轮。")
     print("输入 /history 查看历史大小，输入 /trim N 保留最近 N 轮上下文。")
@@ -227,6 +223,42 @@ def main() -> int:
 
     print("StepBot：再见！")
     return 0
+
+
+def main() -> int:
+    """准备所需资源，然后进入用户选择的启动模式。"""
+    args = _parse_args()
+    if args.credentials:
+        return _run_credentials(args.credentials, args.profile)
+    if args.configure:
+        return _run_configuration(args.profile)
+
+    question: str | None = args.once
+    if question is not None:
+        try:
+            question = _read_once_question(question)
+        except ConfigError as error:
+            print(f"StepBot：{error}", file=sys.stderr)
+            return 2
+        except KeyboardInterrupt:
+            return 130
+
+    try:
+        model = ModelClient.from_env(args.profile)
+        tools = ToolRegistry.from_env(args.profile)
+        conversation = Conversation(model, SessionStore(), args.resume, tools)
+    except (ConfigError, ModelError, SessionError) as error:
+        print(f"StepBot：{error}", file=sys.stdout if question is None else sys.stderr)
+        return 1
+
+    if question is not None:
+        return _run_once(conversation, question, tools_enabled=tools.enabled)
+    if args.tui:
+        from stepbot.tui import ChatApp
+
+        ChatApp(conversation, args.profile).run()
+        return 0
+    return _run_interactive(conversation, resumed=args.resume is not None)
 
 
 if __name__ == "__main__":
