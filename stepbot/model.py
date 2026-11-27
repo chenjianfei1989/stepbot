@@ -1,4 +1,4 @@
-"""通过兼容 Chat Completions 的接口请求模型回复。"""
+"""通过兼容 Chat Completions 的接口发送消息，读取回复文本和工具调用。"""
 
 import json
 import re
@@ -15,14 +15,14 @@ REQUEST_TIMEOUT = 30
 
 
 class ChatMessage(TypedDict):
-    """对话消息的角色和文本内容。"""
+    """标注用户或助手消息的 role 和 content 字段。"""
 
     role: Literal["user", "assistant"]
     content: str
 
 
 class ToolFunction(TypedDict):
-    """模型指定的函数名称与 JSON 参数。"""
+    """记录模型想调用的函数名和待解析的 JSON 参数字符串。"""
 
     name: str
     arguments: str
@@ -37,7 +37,7 @@ class ToolCall(TypedDict):
 
 
 class AssistantToolMessage(TypedDict):
-    """将原始工具调用带回模型的助手消息。"""
+    """保留模型原先提出的工具调用，供后续请求和工具结果一起发送。"""
 
     role: Literal["assistant"]
     content: str | None
@@ -45,7 +45,7 @@ class AssistantToolMessage(TypedDict):
 
 
 class ToolResultMessage(TypedDict):
-    """与工具调用 ID 对应的执行结果。"""
+    """用原工具调用 ID 标记这条执行结果。"""
 
     role: Literal["tool"]
     tool_call_id: str
@@ -62,7 +62,7 @@ class ModelError(Exception):
 def _event_data(
     lines: Iterable[bytes], check_cancelled: Callable[[], None] | None
 ) -> Iterator[str]:
-    """按空行分隔 SSE 事件，合并事件中的 data 字段。"""
+    """逐行读服务器发送的事件，遇到空行时合并本事件的 data 内容。"""
     fields: list[str] = []
     for index, raw_line in enumerate(lines):
         if check_cancelled is not None:
@@ -88,7 +88,7 @@ def _tool_call(call_id: str, name: str, arguments: str) -> ToolCall:
 
 @dataclass
 class ToolCallParts:
-    """按调用索引收集流式工具参数。"""
+    """暂存同一次工具调用的 ID、函数名和分批到达的参数。"""
 
     call_id: str = ""
     name: str = ""
@@ -98,7 +98,7 @@ class ToolCallParts:
 def _stream_content(
     lines: Iterable[bytes], check_cancelled: Callable[[], None] | None
 ) -> Iterator[str | ToolCall]:
-    """逐段返回文本，并在流结束后交付组装好的工具调用。"""
+    """收到文本就逐段给调用方，流结束后再给出拼好的工具调用。"""
     finished = False
     finish_reason = None
     calls: dict[int, ToolCallParts] = {}
@@ -119,6 +119,7 @@ def _stream_content(
             raise ModelError("模型服务返回了无法识别的文本片段。")
         if content:
             yield content
+        # 不同工具的参数片段可能交错到达，按 index 分别收集。
         for call in delta.get("tool_calls") or ():
             index = call["index"]
             if type(index) is not int or index < 0:
@@ -141,7 +142,7 @@ def _stream_content(
 
 
 class ModelClient:
-    """负责模型请求和纯文本回复的解析。"""
+    """构造模型请求，解析模型返回的文本与工具调用。"""
 
     def __init__(self, base_url: str, model: str, api_key: str) -> None:
         self._url = f"{base_url.rstrip('/')}/chat/completions"
@@ -177,7 +178,7 @@ class ModelClient:
         tools: list[dict[str, object]] | None = None,
         allow_tools: bool = True,
     ) -> Generator[str | ToolCall, None, None]:
-        """发送本次会话的消息，并逐段返回模型回复。"""
+        """把当前消息列表发给模型，依次返回文本片段或完整工具调用。"""
         body = {"model": self._model, "messages": messages, "stream": True}
         if tools:
             body["tools"] = tools

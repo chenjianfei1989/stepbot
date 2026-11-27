@@ -1,4 +1,4 @@
-"""将终端会话与已完成的对话轮次保存在 MySQL。"""
+"""在 MySQL 保存会话 ID 和完整问答，供下次启动时恢复。"""
 
 from collections.abc import Iterator
 from contextlib import closing, contextmanager
@@ -16,7 +16,7 @@ class SessionError(Exception):
 
 
 class SessionStore:
-    """创建、恢复和更新本地会话。"""
+    """管理 MySQL 中的会话和问答轮次。"""
 
     def __init__(self) -> None:
         try:
@@ -56,7 +56,7 @@ class SessionStore:
 
     @contextmanager
     def _cursor(self) -> Iterator[MySQLCursorAbstract]:
-        """执行 MySQL 操作并关闭连接。"""
+        """提供 MySQL 游标，离开 with 语句块时关闭游标和连接。"""
         try:
             connection = mysql.connector.connect(
                 host=self._host,
@@ -70,6 +70,7 @@ class SessionStore:
                 read_timeout=5,
                 write_timeout=5,
             )
+            # 两个上下文按相反顺序退出，先关闭游标，再关闭连接。
             with closing(connection), closing(connection.cursor(buffered=True)) as cursor:
                 yield cursor
         except mysql.connector.Error as error:
@@ -87,7 +88,7 @@ class SessionStore:
         return session_id
 
     def load(self, session_id: str) -> list[ChatMessage]:
-        """按对话顺序恢复指定会话的消息。"""
+        """按轮次读取问答，每轮还原成用户和助手两条消息。"""
         with self._cursor() as cursor:
             cursor.execute("SELECT id FROM stepbot_sessions WHERE id = %s", (session_id,))
             if cursor.fetchone() is None:
@@ -113,7 +114,7 @@ class SessionStore:
     def append_turn(
         self, session_id: str, turn_number: int, user_text: str, assistant_text: str
     ) -> None:
-        """一次保存一轮问答，避免并发写入覆盖已有记录。"""
+        """将问题和完整回复写入同一条记录，重复的会话轮次会报错。"""
         with self._cursor() as cursor:
             try:
                 cursor.execute(

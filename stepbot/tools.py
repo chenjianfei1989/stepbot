@@ -1,4 +1,4 @@
-"""注册内置工具，并校验模型提出的工具调用。"""
+"""加载已启用的内置工具，校验模型参数并执行对应的操作。"""
 
 import json
 import os
@@ -38,6 +38,7 @@ from .config import (
 from .model import REQUEST_TIMEOUT, ToolCall
 
 OPERATIONS = {"add": add, "subtract": sub, "multiply": mul, "divide": truediv}
+# 文件工具使用启动时的工作目录，内置帮助使用项目自带的 docs 目录。
 WORKSPACE_ROOT = Path.cwd().resolve()
 DOCS_ROOT = Path(__file__).resolve().parent.parent / "docs"
 MAX_TEXT_BYTES = 64 * 1024
@@ -62,7 +63,7 @@ class FileProposal:
 
 @dataclass(frozen=True)
 class ToolContext:
-    """提供工具执行期间可用的等待和确认操作。"""
+    """提供从调用方传来的等待函数和文件确认回调。"""
 
     wait: Callable[[int], None]
     approve_file: Callable[[FileProposal], bool] | None
@@ -70,7 +71,7 @@ class ToolContext:
 
 @dataclass(frozen=True)
 class ToolActivity:
-    """终端展示一次工具调用的结果。"""
+    """将一次工具调用的结果或错误格式化成终端提示。"""
 
     name: str
     outcome: dict[str, str]
@@ -123,7 +124,7 @@ def _current_datetime(arguments: dict[str, object], _context: ToolContext) -> st
 def _wait_seconds(
     arguments: dict[str, object], context: ToolContext, *, maximum: int
 ) -> str:
-    """验证时长，在限额内执行可中止的等待。"""
+    """检查等待秒数，合法时调用本轮提供的等待函数。"""
     seconds = arguments.get("seconds")
     if arguments.keys() != {"seconds"} or type(seconds) is not int or not 1 <= seconds <= maximum:
         raise ToolError(f"等待时长必须是 1 到 {maximum} 之间的整数秒。")
@@ -132,7 +133,7 @@ def _wait_seconds(
 
 
 def _workspace_path(path: object) -> Path:
-    """解析相对路径，并拒绝指向工作区外的目标。"""
+    """从 StepBot 启动目录解析实际路径，越出该目录时报告错误。"""
     if not isinstance(path, str) or not path.strip() or ":" in path or "\x00" in path:
         raise ToolError("请提供相对于 StepBot 启动目录的文件路径，例如 stepbot/chat.py。")
     relative = Path(path.replace("\\", "/"))
@@ -142,13 +143,14 @@ def _workspace_path(path: object) -> Path:
         target = (WORKSPACE_ROOT / relative).resolve()
     except (OSError, RuntimeError):
         raise ToolError("无法解析工作区路径。") from None
+    # 检查解析后的实际位置，防止通过符号链接访问工作目录外的文件。
     if not target.is_relative_to(WORKSPACE_ROOT):
         raise ToolError("只允许读取 StepBot 启动目录及其子目录中的文件。")
     return target
 
 
 def _read_text_bytes(target: Path) -> bytes:
-    """读取有大小上限的普通文件。"""
+    """读取普通文件的原始字节，超过 64 KiB 时报告错误。"""
     try:
         if not target.is_file():
             raise ToolError("在 StepBot 启动目录中找不到该文件，请检查相对路径是否包含所需子目录。")
@@ -177,7 +179,7 @@ def _read_utf8(target: Path) -> str:
 
 
 def _read_text(arguments: dict[str, object], _context: ToolContext) -> str:
-    """只读取工作区中的普通 UTF-8 文本，支持指定行范围。"""
+    """读取工作区的 UTF-8 文件全文，也可以按从 1 开始的行号截取文本。"""
     if arguments.keys() - {"path", "start_line", "end_line"}:
         raise ToolError("只支持 path、start_line 和 end_line 参数。")
     start = arguments.get("start_line", 1)
@@ -192,13 +194,14 @@ def _read_text(arguments: dict[str, object], _context: ToolContext) -> str:
     lines = text.splitlines(keepends=True)
     if start > len(lines):
         raise ToolError("起始行超出文件行数。")
+    # 用户行号从 1 开始，Python 索引从 0 开始。切片右端不包含在结果中，因此直接用 end 恰好包含用户指定的结束行。
     return "".join(lines[start - 1 : end])
 
 
 def _find_files(
     arguments: dict[str, object], _context: ToolContext, *, search_text: bool
 ) -> str:
-    """按文件名列出文件，或搜索文本并返回匹配行号。"""
+    """递归筛选文件名，按工具类型返回文件路径或文本匹配的行号。"""
     allowed = {"directory", "pattern", "query"} if search_text else {"directory", "pattern"}
     if arguments.keys() - allowed:
         raise ToolError("提供了不支持的搜索参数。")
@@ -223,6 +226,7 @@ def _find_files(
         if scanned >= MAX_SCAN_ENTRIES:
             truncated = True
             break
+        # 用切片赋值修改原列表，让 os.walk 跳过被移除的目录。
         folders[:] = [name for name in folders if _is_direct_path(current_path / name)]
         for name in sorted(files):
             if scanned >= MAX_SCAN_ENTRIES or len(matches) >= MAX_SEARCH_RESULTS:
@@ -265,7 +269,7 @@ def _is_direct_path(path: Path) -> bool:
 
 
 def _help_documents() -> dict[str, Path]:
-    """发现随项目发布的 Markdown 帮助文档。"""
+    """列出 StepBot 自带 docs 根目录中的 Markdown 帮助文件。"""
     if not _is_direct_path(DOCS_ROOT):
         raise ToolError("无法访问 StepBot 自带的帮助文档。")
     return {
@@ -309,7 +313,7 @@ def _search_docs(arguments: dict[str, object], _context: ToolContext) -> str:
 def _get_settings(
     arguments: dict[str, object], _context: ToolContext, *, settings: dict[str, object]
 ) -> str:
-    """返回预先选定的公开运行设置。"""
+    """返回可公开的字段，例如模型名称、已启用的工具和请求超时。"""
     if arguments:
         raise ToolError("运行设置查询不接受参数。")
     return json.dumps(settings, ensure_ascii=False)
@@ -319,7 +323,7 @@ FileVersion = tuple[int, int, int, int, int]
 
 
 def _file_version(path: Path) -> FileVersion | None:
-    """记录待写入文件的身份和修改状态。"""
+    """读取用于识别文件的编号、大小和时间，以检查用户确认期间目标是否改变。"""
     try:
         info = path.stat()
     except FileNotFoundError:
@@ -330,7 +334,7 @@ def _file_version(path: Path) -> FileVersion | None:
 
 
 def _write_text(arguments: dict[str, object], context: ToolContext) -> str:
-    """确认目标与完整内容后写入 UTF-8 文本。"""
+    """预览目标路径和完整文本，等用户确认后再创建或覆盖文件。"""
     content = arguments.get("content")
     if arguments.keys() != {"path", "content"} or not isinstance(content, str) or "\x00" in content:
         raise ToolError("请提供 path 和普通文本 content。")
@@ -356,7 +360,7 @@ def _write_text(arguments: dict[str, object], context: ToolContext) -> str:
 
 
 def _replace_text_file(path: object, target: Path, data: bytes, version: FileVersion | None) -> None:
-    """写入临时文件，确认目标仍匹配预览后再发布。"""
+    """先把内容写入临时文件，再核对目标状态并写到目标路径。"""
     temporary = None
     try:
         if _workspace_path(path) != target or _file_version(target) != version:
@@ -367,6 +371,7 @@ def _replace_text_file(path: object, target: Path, data: bytes, version: FileVer
         if _workspace_path(path) != target or _file_version(target) != version:
             raise ToolError("目标在确认期间发生变化，请重新发起操作。")
         if version is None:
+            # 确认后若已有其他操作创建了同名文件，这一步会报错，保护已有文件。
             os.link(temporary, target)
         else:
             temporary.replace(target)
@@ -378,7 +383,7 @@ def _replace_text_file(path: object, target: Path, data: bytes, version: FileVer
 
 
 def _patch_preview(before: str, after: str, filename: str) -> str:
-    """生成可读的统一差异，显式标记没有末尾换行的行。"""
+    """生成带加减行的补丁预览，并标明文件末尾缺少换行的情况。"""
     diff = unified_diff(
         before.splitlines(keepends=True), after.splitlines(keepends=True),
         fromfile=f"a/{filename}", tofile=f"b/{filename}",
@@ -395,7 +400,7 @@ def _patch_preview(before: str, after: str, filename: str) -> str:
 
 
 def _patch_text(arguments: dict[str, object], context: ToolContext) -> str:
-    """替换唯一匹配的旧文本，预览差异并经确认后保存。"""
+    """找到唯一一处旧文本，展示修改差异，经确认后写回文件。"""
     old, new = arguments.get("old_text"), arguments.get("new_text")
     if (
         arguments.keys() != {"path", "old_text", "new_text"}
@@ -417,6 +422,7 @@ def _patch_text(arguments: dict[str, object], context: ToolContext) -> str:
         old = old.replace("\r\n", "\n").replace("\n", "\r\n")
         new = new.replace("\r\n", "\n").replace("\n", "\r\n")
     match = text.find(old)
+    # 从首个匹配位置往后移一格再查找，这样也能发现重叠的匹配。
     if match < 0 or text.find(old, match + 1) >= 0:
         raise ToolError("补丁冲突：旧文本不存在或匹配多处，请提供能唯一定位的原文。")
     if old == new:
@@ -435,7 +441,7 @@ def _patch_text(arguments: dict[str, object], context: ToolContext) -> str:
 
 
 def _confirm_file(context: ToolContext, proposal: FileProposal) -> None:
-    """在收到明确同意前保持文件原样。"""
+    """把操作预览交给终端审批，无法确认或用户拒绝时报告工具错误。"""
     if context.approve_file is None:
         raise ToolError("此文件操作需要在普通命令行或终端界面确认。")
     if not context.approve_file(proposal):
@@ -514,7 +520,7 @@ def _delete_file(arguments: dict[str, object], context: ToolContext) -> str:
 
 @dataclass(frozen=True)
 class Tool:
-    """工具公开的名称、参数定义和本地处理函数。"""
+    """保存模型能看到的名称和参数说明，以及实际执行操作的 Python 函数。"""
 
     name: str
     description: str
@@ -651,7 +657,7 @@ class ToolRegistry:
 
     @classmethod
     def from_env(cls, profile: str = DEFAULT_PROFILE) -> "ToolRegistry":
-        """按照项目配置注册工具。"""
+        """读取项目开关，只注册本次运行启用的工具。"""
         settings = read_settings(TOOL_DEFAULTS)
         tools = [
             tool
@@ -727,7 +733,7 @@ class ToolRegistry:
         self, call: ToolCall, *, wait: Callable[[int], None] = sleep,
         approve_file: Callable[[FileProposal], bool] | None = None,
     ) -> dict[str, str]:
-        """执行已注册工具，返回结果或可交给模型处理的错误。"""
+        """按名称找到已启用的工具，解析参数后返回结果或错误。"""
         function = call["function"]
         tool = self._tools.get(function["name"])
         if tool is None:

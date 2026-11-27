@@ -1,4 +1,4 @@
-"""读取进程环境变量与项目根目录的 .env。"""
+"""从环境变量和项目根目录的 .env 加载配置，并提供终端配置向导。"""
 
 import os
 import re
@@ -38,7 +38,7 @@ class ConfigError(Exception):
 
 
 def model_config_names(profile: str) -> tuple[str, str, str]:
-    """返回指定模型配置对应的环境变量名。"""
+    """根据配置名称返回模型的 API 地址、模型 ID 和密钥对应的三个键名。"""
     if profile.lower() == DEFAULT_PROFILE:
         prefix = "STEPBOT_"
     elif re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", profile) is None:
@@ -49,7 +49,7 @@ def model_config_names(profile: str) -> tuple[str, str, str]:
 
 
 def _read_env_file() -> str | None:
-    """读取本地配置文件，首次配置时允许文件不存在。"""
+    """读取项目根目录的 .env，文件尚未创建时返回 None。"""
     try:
         return ENV_FILE.read_text(encoding="utf-8-sig")
     except FileNotFoundError:
@@ -59,9 +59,10 @@ def _read_env_file() -> str | None:
 
 
 def _parse_settings(text: str, defaults: dict[str, str]) -> dict[str, str]:
-    """读取已知配置项，保留未设置项目的默认值。"""
+    """从 .env 文本提取程序认识的配置项，缺项沿用传入的默认值。"""
     settings = defaults.copy()
     for line in text.splitlines():
+        # 只按第一个等号拆分配置项，保留配置值中可能包含的等号。
         name, separator, value = line.partition("=")
         name = name.strip()
         if separator and name in settings:
@@ -73,7 +74,7 @@ def _parse_settings(text: str, defaults: dict[str, str]) -> dict[str, str]:
 
 
 def read_settings(defaults: dict[str, str]) -> dict[str, str]:
-    """按进程环境变量、项目 .env、默认值的顺序读取配置。"""
+    """依次尝试进程环境变量与项目 .env，两处都缺项时使用默认值。"""
     if all(name in os.environ for name in defaults):
         return {name: os.environ[name] for name in defaults}
     settings = _parse_settings(_read_env_file() or "", defaults)
@@ -113,7 +114,7 @@ def parse_db_port(value: str) -> int:
 
 
 def parse_tool_enabled(name: str, value: str) -> bool:
-    """解析工具开关。"""
+    """把 true 或 false 转成布尔值，其他取值会触发配置错误。"""
     switch = value.strip().lower()
     if switch not in ("true", "false"):
         raise ConfigError(f"{name} 必须是 true 或 false。")
@@ -121,7 +122,7 @@ def parse_tool_enabled(name: str, value: str) -> bool:
 
 
 def parse_wait_limit(value: str) -> int:
-    """解析单次等待的时长上限。"""
+    """把等待上限转换成 1 到 60 之间的整数秒。"""
     try:
         seconds = int(value)
     except ValueError:
@@ -132,7 +133,7 @@ def parse_wait_limit(value: str) -> int:
 
 
 def _save_settings(original: str | None, updates: dict[str, str]) -> None:
-    """更新指定配置项，保留已有凭据、注释与其余配置。"""
+    """只更新向导提交的配置项，再用同目录的临时文件替换 .env。"""
     pending = updates.copy()
     lines = []
     for line in (original or "").splitlines():
@@ -157,6 +158,7 @@ def _save_settings(original: str | None, updates: dict[str, str]) -> None:
         ) as temporary:
             temporary_path = Path(temporary.name)
             temporary.write("\n".join(lines) + "\n")
+        # 用户填写配置期间，其他程序可能改过 .env。替换前再读取一次。
         if _read_env_file() != original:
             raise ConfigError(".env 在配置期间已被修改，请重新运行配置向导。")
         temporary_path.replace(ENV_FILE)
@@ -168,7 +170,7 @@ def _save_settings(original: str | None, updates: dict[str, str]) -> None:
 
 
 def configure(profile: str = DEFAULT_PROFILE) -> None:
-    """从终端创建或更新项目的 .env。"""
+    """逐项询问配置，全部通过校验后写入项目根目录的 .env。"""
     base_name, model_name, key_name = model_config_names(profile)
     is_default = profile.lower() == DEFAULT_PROFILE
     fields = {
@@ -219,6 +221,7 @@ def configure(profile: str = DEFAULT_PROFILE) -> None:
             value = str(parse_wait_limit(value))
         updates[name] = value
 
+    # 缺少密钥时在 .env 中生成空配置项，供用户手动填写。
     if not current[key_name]:
         updates[key_name] = ""
     if original is None and is_default:

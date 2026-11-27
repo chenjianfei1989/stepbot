@@ -1,4 +1,4 @@
-"""供不同终端入口共用的会话与问答逻辑。"""
+"""管理当前会话，并协调模型请求、工具调用和问答保存。"""
 
 import json
 from collections.abc import Callable
@@ -14,11 +14,11 @@ MAX_TOOL_CALLS = 5
 
 
 class TurnCancelled(Exception):
-    """本轮回复在保存前被用户中止。"""
+    """用户中止了尚未开始写入数据库的这轮问答。"""
 
 
 class TurnControl:
-    """协调终端界面的取消操作和工作线程的写库操作。"""
+    """在线程之间传递中止信号，并用同一把锁协调中止和保存。"""
 
     def __init__(self) -> None:
         self._cancelled = Event()
@@ -30,7 +30,7 @@ class TurnControl:
         return self._cancelled.is_set()
 
     def cancel(self) -> bool:
-        """在本轮开始写库前请求中止。"""
+        """请求中止本轮。已开始写入数据库时返回 False。"""
         with self._lock:
             if self._saving:
                 return False
@@ -38,7 +38,7 @@ class TurnControl:
             return True
 
     def check(self) -> None:
-        """在收到新片段时停止已取消的回复。"""
+        """检查是否收到中止信号，已中止时抛出 TurnCancelled。"""
         if self.cancelled:
             raise TurnCancelled
 
@@ -48,14 +48,14 @@ class TurnControl:
             raise TurnCancelled
 
     def begin_save(self) -> None:
-        """确认本轮仍可保存，并结束可取消阶段。"""
+        """确认本轮未被中止，然后标记为开始保存。"""
         with self._lock:
             self.check()
             self._saving = True
 
 
 class FileApproval:
-    """在线程之间传递用户的确认结果。"""
+    """保存文件操作预览，让后台线程等待用户的确认结果。"""
 
     def __init__(self, proposal: FileProposal) -> None:
         self.proposal = proposal
@@ -74,7 +74,7 @@ class FileApproval:
 
 
 class Conversation:
-    """维护当前会话的上下文并保存已完成的问答。"""
+    """记录当前会话的问答历史，并负责完成和保存一轮对话。"""
 
     def __init__(
         self, model: ModelClient, sessions: SessionStore, resume: str | None, tools: ToolRegistry
@@ -91,13 +91,13 @@ class Conversation:
             self.history = sessions.load(resume)
 
     def start_new(self) -> None:
-        """创建独立的会话，清空当前上下文。"""
+        """新建数据库会话，再清空内存历史并重置裁剪位置。"""
         self.session_id = self._sessions.create()
         self.history.clear()
         self._context_start = 0
 
     def history_command(self, command: str) -> str | None:
-        """查看或裁剪本次运行发给模型的历史上下文。"""
+        """处理 /history 和 /trim，返回轮数说明或用法提示。"""
         words = command.split(maxsplit=1)
         if not words:
             return None
@@ -122,7 +122,7 @@ class Conversation:
 
     @property
     def tool_status(self) -> str:
-        """返回内置工具的配置状态。"""
+        """返回一行工具启用状态，供终端显示。"""
         return self._tools.status()
 
     def answer(
@@ -134,10 +134,11 @@ class Conversation:
         on_tool: Callable[[ToolActivity], None] | None = None,
         approve_file: Callable[[FileProposal], bool] | None = None,
     ) -> str:
-        """接收完整回复并保存，接收期间可逐段通知调用方。"""
+        """发送当前问题，按需执行工具，将完整问答保存后返回回复。"""
         user_message: ChatMessage = {"role": "user", "content": message}
         if control is not None:
             control.check()
+        # 只把裁剪位置之后的历史发给模型，内存仍保留完整历史。
         messages: list[ModelMessage] = [*self.history[self._context_start :], user_message]
         definitions = self._tools.definitions()
         check_cancelled = control.check if control is not None else None
@@ -188,6 +189,7 @@ class Conversation:
         reply = "".join(replies)
         if control is not None:
             control.begin_save()
+        # 一轮包含两条消息。先写数据库，成功后再更新内存历史。
         self._sessions.append_turn(self.session_id, len(self.history) // 2 + 1, message, reply)
         self.history.extend((user_message, {"role": "assistant", "content": reply}))
         return reply
@@ -201,7 +203,7 @@ class Conversation:
         *,
         allow_tools: bool,
     ) -> tuple[str, list[ToolCall]]:
-        """收集一次回复中的文本和工具调用。"""
+        """读取一次模型响应，返回拼好的文本与完整工具调用列表。"""
         if check_cancelled is not None:
             check_cancelled()
         parts: list[str] = []

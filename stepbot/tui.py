@@ -1,4 +1,4 @@
-"""支持多行输入、会话浏览和流式回复的终端界面。"""
+"""用 Textual 显示历史、回复片段和工具活动，并支持多行输入。"""
 
 from textual import on, work
 from textual.app import App, ComposeResult
@@ -13,7 +13,7 @@ from .tools import ToolActivity, FileProposal
 
 
 class ChatApp(App[None]):
-    """显示当前会话并在后台处理模型请求。"""
+    """接收用户操作，在后台请求模型，再把结果更新到终端界面。"""
 
     CSS = """
     Screen {
@@ -143,11 +143,12 @@ class ChatApp(App[None]):
 
     @work(thread=True)
     def _ask_model(self, message: str, response: Static, turn: TurnControl) -> None:
-        """在工作线程接收回复，通过界面线程更新显示。"""
+        """在后台读取模型回复，把新文本、工具活动和确认请求交回界面线程。"""
         parts: list[str] = []
 
         def show_chunk(part: str) -> None:
             parts.append(part)
+            # 后台线程接收文本片段，界面线程负责更新显示。
             self.call_from_thread(self._show_chunk, turn, response, "StepBot：" + "".join(parts))
 
         def show_tool(activity: ToolActivity) -> None:
@@ -235,7 +236,7 @@ class ChatApp(App[None]):
 
     @work(thread=True)
     def _create_session(self) -> None:
-        """在后台创建会话，成功后清理界面中的旧记录。"""
+        """在后台创建新会话，创建成功后切换界面到新会话。"""
         try:
             self._conversation.start_new()
         except SessionError as error:

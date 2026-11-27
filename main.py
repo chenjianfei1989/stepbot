@@ -11,12 +11,13 @@ from stepbot.tools import ToolActivity, ToolRegistry, FileProposal
 
 
 def _show_reply(conversation: Conversation, message: str) -> None:
-    """在等待模型期间持续响应终端中断。"""
+    """逐段显示本轮回复，并处理文件确认。生成期间按 Ctrl+C 可停止本轮。"""
     control = TurnControl()
     updates: Queue[str | ToolActivity | FileApproval | Exception | None] = Queue()
 
     def confirm_file(proposal: FileProposal) -> bool:
         approval = FileApproval(proposal)
+        # 将确认请求交给主线程显示，后台线程等待用户选择。
         updates.put(approval)
         return approval.wait(control)
 
@@ -35,6 +36,7 @@ def _show_reply(conversation: Conversation, message: str) -> None:
         Thread(target=receive_reply, daemon=True).start()
         while True:
             try:
+                # 短时等待后回到循环，让主线程在模型迟迟未回复时也能处理 Ctrl+C。
                 update = updates.get(timeout=0.1)
                 if update is None:
                     return
@@ -72,12 +74,13 @@ def _show_reply(conversation: Conversation, message: str) -> None:
 
 
 def main() -> int:
-    """根据参数运行普通命令行、终端界面或单次问答。"""
+    """解析命令行参数，进入配置向导、普通命令行、终端界面或单次问答。"""
     parser = argparse.ArgumentParser(description="在终端与 StepBot 对话。")
     parser.add_argument("--resume", metavar="会话ID", help="恢复并继续指定的本地会话")
     parser.add_argument(
         "--profile", default=DEFAULT_PROFILE, metavar="名称", help="选择模型配置，默认使用 default"
     )
+    # 这些启动选项最多选一个，全部省略时进入普通命令行对话。
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--once", metavar="问题", help="回答一个问题后退出，使用 - 从标准输入读取")
     mode.add_argument("--configure", action="store_true", help="在终端创建或更新项目的 .env")
@@ -99,6 +102,7 @@ def main() -> int:
     question: str | None = args.once
 
     if question is not None:
+        # 输出重定向到文件或管道时使用 UTF-8，避免中文回复被错误编码。
         if not sys.stdout.isatty():
             sys.stdout.reconfigure(encoding="utf-8")
         if not sys.stderr.isatty():
