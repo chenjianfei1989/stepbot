@@ -2,15 +2,70 @@
 
 读懂模型请求、工具结果和下一次模型请求如何组成一个有上限的循环。
 
-## 读懂源码
+## 本节讲解内容
 
 - 每次模型响应可以包含多项调用。当前版本按调用索引收集流式片段，再按顺序执行同批请求。
 - 每个结果都带回原来的调用 ID。调用上限按实际执行次数计算，每轮最多五次。达到上限后请求模型给出最终回复。
 - 工具请求与结果在本轮内继续传给模型。完成时持久化一对用户与助手消息，中间工具记录仍属于本轮运行过程。
 
-[chat.py](../../../stepbot/chat.py) · [model.py](../../../stepbot/model.py) · [tools.py](../../../stepbot/tools.py)
+## 功能是怎么跑起来的
 
-## 最小练习
+模型可以返回文字，也可以提出工具请求。收到调用后，StepBot 在同一轮消息里记录助手调用，再追加对应的工具结果，然后重新请求模型。最终文字完成后才保存一轮问答。
+
+## 核心代码位置
+
+| 阅读顺序 | 关注的位置 | 源码 |
+| --- | --- | --- |
+| 1 | Conversation.answer()，看请求循环和调用上限 | [chat.py](../../../stepbot/chat.py) |
+| 2 | _stream_content()，看如何按索引组装同批调用 | [model.py](../../../stepbot/model.py) |
+| 3 | ToolRegistry.run()，看参数如何交给工具 | [tools.py](../../../stepbot/tools.py) |
+
+## 核心代码逐段讲解
+
+### 1. 决定本次请求还能否调用工具
+
+当前源码 [chat.py](../../../stepbot/chat.py)
+
+```python
+while True:
+    allow_tools = tool_count < MAX_TOOL_CALLS
+    text, calls = self._read_reply(
+        messages, on_chunk, check_cancelled, definitions, allow_tools=allow_tools
+    )
+    replies.append(text)
+```
+
+`tool_count` 统计这一轮已经执行的调用。到达 5 次后，程序继续发一次请求，但告知模型只生成最终文字。模型主动给出文字时也可提前结束。
+
+### 2. 用调用 ID 对应工具结果
+
+当前源码 [chat.py](../../../stepbot/chat.py)
+
+```python
+messages.append(
+    {
+        "role": "tool",
+        "tool_call_id": call["id"],
+        "content": json.dumps(result, ensure_ascii=False),
+    }
+)
+```
+
+工具输出写入 `role: tool` 消息。同批有多个调用时，每个结果都带自己的 ID。超额的调用也收到一条未执行的结果，模型可以知道该项没有成功。
+
+## Python 语法专题
+
+### `while True` 和显式结束条件
+
+这与 Java 的无限循环类似。读这种代码时，可以先圈出所有 `break` 和 `raise`，再看哪些分支增加计数，确认循环会有限结束。
+
+### 列表与结构化字典的组合
+
+`messages` 是有序列表，元素按角色使用不同字段。Java 中可用不同记录类建模。这里用 Python 字典是为了同一个列表能直接变成请求 JSON。
+
+## 最小可运行示例
+
+将下方独立示例保存为 `demo_14.py`。在项目根目录用 `uv run python demo_14.py` 运行。
 
 ```python
 results = {"call-1": 6, "call-2": 18}
@@ -23,8 +78,13 @@ assert [message["tool_call_id"] for message in messages] == ["call-1", "call-2"]
 
 列表推导式按迭代顺序生成结果消息，ID 保留了调用与结果的对应关系。
 
-## 在 StepBot 中验证
+## StepBot 动手练习与参考答案
 
 启用计算器，要求「分三次调用计算器，先算 7×8，给结果加 4，再除以 3」。对照终端活动确认是否实际执行三次，预期结果是 20。
+
+**参考答案**
+
+- 三次计算的中间值应是 `56`、`60`、`20`。若模型直接推算，可能拿到正确结果但调用次数更少，练习时以工具活动为准。
+- 工具消息只服务本轮请求链。数据库保存的是当轮用户问题与最终回复，恢复旧会话时不会复原中间工具消息。
 
 [返回学习目录](../README.md) · 功能提交 `6185158`

@@ -2,15 +2,71 @@
 
 把 StepBot 当作一个能放进命令管道的程序使用。
 
-## 读懂源码
+## 本节讲解内容
 
 - `argparse` 读取命令行参数。`--once` 传入普通文本，`--once -` 则用 `sys.stdin.read()` 读取直到输入结束。
 - 单次模式会先拿到并保存完整回复，再把正文写到 stdout。错误和启用后的工具状态输出到 stderr，便于脚本从 stdout 取结果。
 - 调用方可以通过退出码区分成功和失败。无效或空白输入返回非零退出码。
 
-[main.py](../../../main.py) · [chat.py](../../../stepbot/chat.py)
+## 功能是怎么跑起来的
 
-## 最小练习
+启动时 `argparse` 选择执行模式，`--once` 接受问题参数。参数为 `-` 时，从标准输入读取到 EOF。程序发出一轮请求，成功保存后打印回复并退出。在管道里，后续程序可以直接消费正文。
+
+## 核心代码位置
+
+| 阅读顺序 | 关注的位置 | 源码 |
+| --- | --- | --- |
+| 1 | main() 的参数解析、标准输入和单次回复分支 | [main.py](../../../main.py) |
+| 2 | Conversation.answer() 的共享会话逻辑 | [chat.py](../../../stepbot/chat.py) |
+
+## 核心代码逐段讲解
+
+### 1. 排除同时选择多个运行模式
+
+当前源码 [main.py](../../../main.py)
+
+```python
+mode = parser.add_mutually_exclusive_group()
+mode.add_argument("--once", metavar="问题", help="回答一个问题后退出，使用 - 从标准输入读取")
+mode.add_argument("--configure", action="store_true", help="在终端创建或更新项目的 .env")
+mode.add_argument("--tui", action="store_true", help="打开支持多行编辑和历史浏览的终端界面")
+args = parser.parse_args()
+```
+
+`--once`、`--configure` 和 `--tui` 属于同一个组，最多只能有一种。`--resume` 等普通参数由解析器另行添加。
+
+### 2. 从标准输入读取整段文本
+
+当前源码 [main.py](../../../main.py)
+
+```python
+if question == "-":
+    try:
+        if not sys.stdin.isatty():
+            sys.stdin.reconfigure(encoding="utf-8-sig")
+        question = sys.stdin.read()
+    except (OSError, UnicodeError):
+        print("StepBot：无法读取标准输入，请检查输入是否为 UTF-8。", file=sys.stderr)
+        return 2
+    except KeyboardInterrupt:
+        return 130
+```
+
+CLI 约定 `-` 是从标准输入读文本的标记。遇到重定向输入时选择 `utf-8-sig`，可以读取 UTF-8 文本并去掉开头可选的 BOM。
+
+## Python 语法专题
+
+### `isatty()` 与流编码
+
+`isatty()` 用来判断流是否连接到终端。写入管道或文件时，StepBot 显式指定 UTF-8，以便下游程序正确解码。可以对照 Java 中为 `InputStreamReader` 明确指定字符集的做法。
+
+### 标准输出、错误输出和退出码
+
+回复写到 stdout，诊断写到 stderr。它们类似 Java 的 `System.out` 和 `System.err`。`raise SystemExit(main())` 用 `main()` 的整数返回值作为进程退出码。
+
+## 最小可运行示例
+
+在项目根目录的 PowerShell 中执行下方命令。启动真实会话前，确认模型和 MySQL 配置已可用。
 
 ```powershell
 uv run python main.py --once "用一句话解释生成器"
@@ -20,8 +76,13 @@ $LASTEXITCODE
 
 每条命令独立输出一次回答并退出，成功时退出码为 0。
 
-## 在 StepBot 中验证
+## StepBot 动手练习与参考答案
 
 在 PowerShell 7 把第二条改成两行文本的管道输入，确认模型收到的是一个问题。再用空字符串试一次，观察非零退出码。
+
+**参考答案**
+
+- 通过管道传两行中文时，`sys.stdin.read()` 读到 EOF，模型会收到一个含两行内容的问题。
+- 空白问题会在请求模型之前报错并返回状态码 2。可以检查 PowerShell 的 `$LASTEXITCODE`。
 
 [返回学习目录](../README.md) · 功能提交 `5c5a1ae`
