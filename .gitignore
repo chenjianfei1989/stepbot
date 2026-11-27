@@ -10,3 +10,4 @@ gen
 # 本地模型配置与凭据
 /.env
 /.env.stepbot-*.tmp
+/.stepbot-credentials/

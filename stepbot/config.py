@@ -6,6 +6,8 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from urllib.parse import urlsplit
 
+from .credentials import CredentialError, DB_PASSWORD_SETTING, is_credential_name, load_credential
+
 ENV_FILE = Path(__file__).resolve().parent.parent / ".env"
 DEFAULT_PROFILE = "default"
 CALCULATOR_SETTING = "STEPBOT_TOOL_CALCULATOR"
@@ -29,7 +31,7 @@ DB_DEFAULTS = {
     "STEPBOT_DB_PORT": "3306",
     "STEPBOT_DB_NAME": "stepbot",
     "STEPBOT_DB_USER": "",
-    "STEPBOT_DB_PASSWORD": "",
+    DB_PASSWORD_SETTING: "",
 }
 
 
@@ -74,13 +76,22 @@ def _parse_settings(text: str, defaults: dict[str, str]) -> dict[str, str]:
 
 
 def read_settings(defaults: dict[str, str]) -> dict[str, str]:
-    """依次尝试进程环境变量与项目 .env，两处都缺项时使用默认值。"""
-    if all(name in os.environ for name in defaults):
-        return {name: os.environ[name] for name in defaults}
-    settings = _parse_settings(_read_env_file() or "", defaults)
-    return {
-        name: os.environ.get(name, value) for name, value in settings.items()
-    }
+    """依次读取进程环境变量、加密凭据库、项目 .env 和默认值。"""
+    settings = {}
+    for name in defaults:
+        if name in os.environ:
+            settings[name] = os.environ[name]
+        elif is_credential_name(name):
+            try:
+                credential = load_credential(name)
+            except CredentialError as error:
+                raise ConfigError(str(error)) from None
+            if credential is not None:
+                settings[name] = credential
+    missing = {name: value for name, value in defaults.items() if name not in settings}
+    if missing:
+        settings.update(_parse_settings(_read_env_file() or "", missing))
+    return {name: settings[name] for name in defaults}
 
 
 def validate_api_base(value: str, name: str) -> None:
@@ -172,7 +183,7 @@ def _save_settings(original: str | None, updates: dict[str, str]) -> None:
 
 def configure(profile: str = DEFAULT_PROFILE) -> None:
     """逐项询问配置，全部通过校验后写入项目根目录的 .env。"""
-    base_name, model_name, key_name = model_config_names(profile)
+    base_name, model_name, _ = model_config_names(profile)
     is_default = profile.lower() == DEFAULT_PROFILE
     fields = {
         base_name: "模型 API 基础地址",
@@ -199,7 +210,7 @@ def configure(profile: str = DEFAULT_PROFILE) -> None:
         )
     original = _read_env_file()
     defaults = (
-        dict.fromkeys((base_name, model_name, key_name), "")
+        dict.fromkeys((base_name, model_name), "")
         | DB_DEFAULTS
         | TOOL_DEFAULTS
     )
@@ -224,14 +235,11 @@ def configure(profile: str = DEFAULT_PROFILE) -> None:
             value = str(parse_wait_limit(value))
         updates[name] = value
 
-    # 缺少密钥时在 .env 中生成空配置项，供用户手动填写。
-    if not current[key_name]:
-        updates[key_name] = ""
-    if original is None and is_default:
-        updates["STEPBOT_DB_PASSWORD"] = ""
     _save_settings(original, updates)
-    print(f"已保存项目根目录的 .env。模型密钥可填写在 {key_name}。")
-    if is_default:
-        print("数据库密码可填写在 STEPBOT_DB_PASSWORD。")
+    print("已保存项目根目录的 .env。")
+    if os.name == "nt":
+        print("可用 --credentials set-model 录入模型密钥，用 --credentials set-db 录入数据库密码。")
+    else:
+        print("可在进程环境或 .env 中设置模型密钥和数据库密码。")
     if any(name in os.environ for name in updates):
         print("当前进程中已设置的同名环境变量仍优先于 .env。")

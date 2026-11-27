@@ -1,10 +1,13 @@
 import argparse
 import sys
+import warnings
+from getpass import GetPassWarning, getpass
 from queue import Empty, Queue
 from threading import Thread
 
 from stepbot.chat import Conversation, TurnCancelled, TurnControl, ToolApproval
-from stepbot.config import DEFAULT_PROFILE, ConfigError, configure
+from stepbot.config import DEFAULT_PROFILE, ConfigError, configure, model_config_names
+from stepbot.credentials import CredentialError, DB_PASSWORD_SETTING, list_credentials, save_credential
 from stepbot.model import ModelClient, ModelError
 from stepbot.session import SessionError, SessionStore
 from stepbot.tools import ToolActivity, ToolRegistry, ToolProposal
@@ -73,8 +76,32 @@ def _show_reply(conversation: Conversation, message: str) -> None:
             print(flush=True)
 
 
+def _manage_credentials(action: str, profile: str) -> None:
+    """列出已保存的名称，或用隐藏输入录入并更新一项凭据。"""
+    if action == "list":
+        names = list_credentials()
+        print("\n".join(names) if names else "凭据库中还没有已保存的凭据。")
+        return
+
+    name = DB_PASSWORD_SETTING if action == "set-db" else model_config_names(profile)[2]
+    if not sys.stdin.isatty():
+        raise CredentialError("请在交互式终端录入凭据。")
+    with warnings.catch_warnings():
+        # getpass 无法关闭回显时会回退到普通输入，此处直接中止。
+        warnings.simplefilter("error", GetPassWarning)
+        try:
+            value = getpass(f"请输入 {name}：")
+            confirmation = getpass("请再输入一次：")
+        except GetPassWarning:
+            raise CredentialError("当前终端无法隐藏凭据输入。") from None
+    if value != confirmation:
+        raise CredentialError("两次输入不一致，凭据未保存。")
+    save_credential(name, value)
+    print(f"已保存凭据 {name}。")
+
+
 def main() -> int:
-    """解析命令行参数，进入配置向导、普通命令行、终端界面或单次问答。"""
+    """解析命令行参数，管理配置和凭据，或进入指定的对话模式。"""
     parser = argparse.ArgumentParser(description="在终端与 StepBot 对话。")
     parser.add_argument("--resume", metavar="会话ID", help="恢复并继续指定的本地会话")
     parser.add_argument(
@@ -84,8 +111,24 @@ def main() -> int:
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--once", metavar="问题", help="回答一个问题后退出，使用 - 从标准输入读取")
     mode.add_argument("--configure", action="store_true", help="在终端创建或更新项目的 .env")
+    mode.add_argument(
+        "--credentials", choices=("list", "set-model", "set-db"),
+        help="列出已保存的凭据名称，或录入模型密钥和 MySQL 密码",
+    )
     mode.add_argument("--tui", action="store_true", help="打开支持多行编辑和历史浏览的终端界面")
     args = parser.parse_args()
+    if args.credentials:
+        if args.resume is not None:
+            parser.error("--credentials 不能和 --resume 一起使用")
+        try:
+            _manage_credentials(args.credentials, args.profile)
+        except (ConfigError, CredentialError) as error:
+            print(f"StepBot：{error}", file=sys.stderr)
+            return 2
+        except (EOFError, KeyboardInterrupt):
+            print("\nStepBot：凭据录入已取消。", file=sys.stderr)
+            return 130
+        return 0
     if args.configure:
         if args.resume is not None:
             parser.error("--configure 不能和 --resume 一起使用")

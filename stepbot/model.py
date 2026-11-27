@@ -151,7 +151,7 @@ class ModelClient:
 
     @classmethod
     def from_env(cls, profile: str = DEFAULT_PROFILE) -> "ModelClient":
-        """加载指定模型配置，进程环境变量优先于项目 .env。"""
+        """加载指定模型的配置，并按配置优先级读取 API 密钥。"""
         try:
             base_name, model_name, key_name = model_config_names(profile)
             settings = read_settings(dict.fromkeys((base_name, model_name, key_name), ""))
@@ -160,7 +160,8 @@ class ModelClient:
         values = {name: value.strip() for name, value in settings.items()}
         missing = [name for name, value in values.items() if not value]
         if missing:
-            raise ModelError(f"请在项目根目录的 .env 或环境变量中设置：{', '.join(missing)}。")
+            hint = " Windows 上也可用 --credentials set-model 录入密钥。" if key_name in missing else ""
+            raise ModelError(f"缺少配置：{', '.join(missing)}。请检查环境变量和项目 .env。{hint}")
 
         base_url = values[base_name]
         try:

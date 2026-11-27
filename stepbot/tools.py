@@ -35,6 +35,7 @@ from .config import (
     parse_wait_limit,
     read_settings,
 )
+from .credentials import VAULT_DIR
 from .model import REQUEST_TIMEOUT, ToolCall
 
 OPERATIONS = {"add": add, "subtract": sub, "multiply": mul, "divide": truediv}
@@ -132,6 +133,15 @@ def _wait_seconds(
     return f"已等待 {seconds} 秒。"
 
 
+def _is_private_path(path: Path) -> bool:
+    """识别项目凭据目录、.env 和配置向导写入的临时文件。"""
+    for part in path.parts:
+        name = part.casefold()
+        if name in (".env", VAULT_DIR.name.casefold()) or name.startswith(".env.stepbot-"):
+            return True
+    return False
+
+
 def _workspace_path(path: object) -> Path:
     """从 StepBot 启动目录解析实际路径，越出该目录时报告错误。"""
     if not isinstance(path, str) or not path.strip() or ":" in path or "\x00" in path:
@@ -146,6 +156,8 @@ def _workspace_path(path: object) -> Path:
     # 检查解析后的实际位置，防止通过符号链接访问工作目录外的文件。
     if not target.is_relative_to(WORKSPACE_ROOT):
         raise ToolError("只允许读取 StepBot 启动目录及其子目录中的文件。")
+    if _is_private_path(relative) or _is_private_path(target):
+        raise ToolError("文件工具无法访问项目配置或凭据库。")
     return target
 
 
@@ -227,7 +239,10 @@ def _find_files(
             truncated = True
             break
         # 用切片赋值修改原列表，让 os.walk 跳过被移除的目录。
-        folders[:] = [name for name in folders if _is_direct_path(current_path / name)]
+        folders[:] = [
+            name for name in folders
+            if not _is_private_path(current_path / name) and _is_direct_path(current_path / name)
+        ]
         for name in sorted(files):
             if scanned >= MAX_SCAN_ENTRIES or len(matches) >= MAX_SEARCH_RESULTS:
                 truncated = True
@@ -236,7 +251,7 @@ def _find_files(
             if not fnmatch(name, pattern):
                 continue
             target = current_path / name
-            if not _is_direct_path(target) or not target.is_file():
+            if _is_private_path(target) or not _is_direct_path(target) or not target.is_file():
                 continue
             relative = target.relative_to(WORKSPACE_ROOT).as_posix()
             if not search_text:

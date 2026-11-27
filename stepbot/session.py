@@ -9,6 +9,7 @@ from mysql.connector.abstracts import MySQLCursorAbstract
 from mysql.connector.errorcode import ER_ACCESS_DENIED_ERROR, ER_BAD_DB_ERROR, ER_DUP_ENTRY
 
 from .config import ConfigError, DB_DEFAULTS, parse_db_port, read_settings
+from .credentials import DB_PASSWORD_SETTING
 from .model import ChatMessage
 
 class SessionError(Exception):
@@ -28,7 +29,7 @@ class SessionStore:
         self._host = settings["STEPBOT_DB_HOST"].strip()
         self._database = settings["STEPBOT_DB_NAME"].strip()
         self._user = settings["STEPBOT_DB_USER"].strip()
-        self._password = settings["STEPBOT_DB_PASSWORD"]
+        self._password = settings[DB_PASSWORD_SETTING]
         if not self._host or not self._database or not self._user:
             raise SessionError("请检查 .env 中的 STEPBOT_DB_HOST、STEPBOT_DB_NAME 和 STEPBOT_DB_USER。")
         with self._cursor() as cursor:
@@ -75,7 +76,7 @@ class SessionStore:
                 yield cursor
         except mysql.connector.Error as error:
             if error.errno == ER_ACCESS_DENIED_ERROR:
-                raise SessionError("MySQL 登录失败，请检查 .env 中的数据库账号和密码。") from None
+                raise SessionError("MySQL 登录失败，请检查数据库账号和当前配置来源中的密码。") from None
             if error.errno == ER_BAD_DB_ERROR:
                 raise SessionError("MySQL 数据库不存在，请先创建 STEPBOT_DB_NAME 指定的数据库。") from None
             raise SessionError(f"无法读写 MySQL 会话数据库（错误 {error.errno}），请检查连接和权限。") from None

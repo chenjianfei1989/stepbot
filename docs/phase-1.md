@@ -17,12 +17,28 @@ uv run python main.py --configure
 | --- | --- |
 | `STEPBOT_API_BASE` | 服务商提供的 API 基础地址。保留版本路径，例如 `/v1`。StepBot 会拼接 `/chat/completions`。 |
 | `STEPBOT_MODEL` | 服务商提供的模型 ID。 |
-| `STEPBOT_API_KEY` | 模型服务的 API 密钥，在 `.env` 中填写。 |
+| `STEPBOT_API_KEY` | 模型服务的 API 密钥，可通过 Windows 加密凭据库或配置项提供。 |
 | `STEPBOT_DB_HOST`、`STEPBOT_DB_PORT` | MySQL 地址和端口，默认 `127.0.0.1:3306`。 |
 | `STEPBOT_DB_NAME` | 已创建的数据库名，默认 `stepbot`。 |
-| `STEPBOT_DB_USER`、`STEPBOT_DB_PASSWORD` | 有权访问该库的账号和密码。密码在 `.env` 中填写。 |
+| `STEPBOT_DB_USER`、`STEPBOT_DB_PASSWORD` | 有权访问该库的账号和密码。密码可通过 Windows 加密凭据库或配置项提供。 |
 
-请先准备 MySQL 数据库。StepBot 在首次连接后创建所需的表，账号需要在指定库内具备建表、定义外键、查询和插入权限。实际凭据放在 Git 已忽略的 `.env` 中。
+请先准备 MySQL 数据库。StepBot 在首次连接后创建所需的表，账号需要在指定库内具备建表、定义外键、查询和插入权限。
+
+### 录入与更新凭据
+
+在 Windows 的 PowerShell 或 IDE 内置终端运行：
+
+```powershell
+uv run python main.py --credentials set-model
+uv run python main.py --credentials set-db
+uv run python main.py --credentials list
+```
+
+录入时需要输入两遍，输入内容会隐藏。重新执行对应的录入命令即可更新，`list` 只列出凭据名称。给其他模型配置录入密钥时，在 `set-model` 后加上 `--profile work` 等配置名称。
+
+StepBot 使用 Windows DPAPI 为当前 Windows 用户加密凭据，将密文保存在 Git 已忽略的 `.stepbot-credentials/`。通常需要在原电脑上用同一个 Windows 账户解密。 [Microsoft DPAPI 文档](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata)
+
+凭据按进程环境变量、加密凭据库、`.env` 的顺序读取。其他系统可以继续使用环境变量或 `.env`。从旧配置迁移时，先录入凭据并验证连接，再从 `.env` 删除对应的明文值。若设置了同名环境变量，验证凭据库前先从当前进程移除该变量。
 
 ## 命令行用法
 
@@ -63,7 +79,7 @@ uv run python main.py --configure --profile work
 uv run python main.py --profile work
 ```
 
-向导为 `work` 创建独立的模型地址和模型 ID。运行第二条命令前，在 `.env` 填写 `STEPBOT_PROFILE_WORK_API_KEY`。省略 `--profile` 时使用默认配置。
+向导为 `work` 创建独立的模型地址和模型 ID。运行第二条命令前，可以运行 `uv run python main.py --credentials set-model --profile work`，或配置 `STEPBOT_PROFILE_WORK_API_KEY`。省略 `--profile` 时使用默认配置。
 
 ### 中止正在生成的回复
 
