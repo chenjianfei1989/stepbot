@@ -1,6 +1,7 @@
 """验证按配置加载扩展、拒绝工具调用和回传扩展结果。"""
 
 import json
+import shutil
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -8,7 +9,9 @@ from unittest.mock import Mock, patch
 
 from stepbot.chat import Conversation
 from stepbot.config import PYTHON_EXTENSIONS_SETTING, TOOL_DEFAULTS, ConfigError
-from stepbot.extensions.loader import load_extension_tools
+from stepbot.extensions.events import ExtensionEvent
+from stepbot.extensions.loader import load_extensions
+from stepbot.model import ModelError
 from stepbot.tools import ToolRegistry
 
 
@@ -53,13 +56,66 @@ class ExtensionTests(unittest.TestCase):
             self.assertIn("Python 扩展：已停用", ToolRegistry.from_env().status())
         with TemporaryDirectory() as directory:
             workspace = Path(directory)
-            self.assertEqual(load_extension_tools(workspace, ""), ())
+            self.assertEqual(load_extensions(workspace, "").tools, ())
             with self.assertRaisesRegex(ConfigError, "扩展名称"):
-                load_extension_tools(workspace, "../outside")
+                load_extensions(workspace, "../outside")
             with self.assertRaisesRegex(ConfigError, "找不到本地 Python 扩展"):
-                load_extension_tools(workspace, "missing")
+                load_extensions(workspace, "missing")
             path = workspace / "extensions" / "broken.py"
             path.parent.mkdir()
             path.write_text("def register_tools():\n    return [42]\n", encoding="utf-8")
             with self.assertRaisesRegex(ConfigError, "Tool 列表或元组"):
-                load_extension_tools(workspace, "broken")
+                load_extensions(workspace, "broken")
+            path.write_text('def register_events():\n    return {"unknown": print}\n', encoding="utf-8")
+            with self.assertRaisesRegex(ConfigError, "已知事件名"):
+                load_extensions(workspace, "broken")
+
+    def test_event_only_extension_logs_turn_and_tool_without_message_content(self) -> None:
+        source_root = Path(__file__).resolve().parents[1]
+        with TemporaryDirectory() as directory:
+            workspace = Path(directory)
+            (workspace / "extensions").mkdir()
+            shutil.copyfile(source_root / "extensions/event_logger.py", workspace / "extensions/event_logger.py")
+            settings = TOOL_DEFAULTS | {PYTHON_EXTENSIONS_SETTING: "event_logger,text_stats"}
+            shutil.copyfile(source_root / "extensions/text_stats.py", workspace / "extensions/text_stats.py")
+            with (
+                patch("stepbot.tools.workspace.WORKSPACE_ROOT", workspace),
+                patch("stepbot.tools.registry.read_settings", return_value=settings),
+            ):
+                registry = ToolRegistry.from_env()
+            calls = [{"id": "demo", "type": "function", "function": {
+                "name": "ext_text_stats_count", "arguments": '{"text":"Python Java"}',
+            }}]
+            model, sessions = Mock(), Mock()
+            sessions.create.return_value = "event-demo"
+
+            def reply(messages, **options):
+                yield calls.pop(0) if calls else "回复正文标记"
+
+            model.stream_reply.side_effect = reply
+            conversation = Conversation(model, sessions, None, registry)
+            conversation.answer("用户文本标记", approve_tool=lambda _: False)
+
+            log = (workspace / ".stepbot-logs/extension-events.jsonl").read_text(encoding="utf-8")
+            entries = [json.loads(line) for line in log.splitlines()]
+            self.assertEqual([entry["name"] for entry in entries], ["turn_started", "tool_finished", "turn_saved"])
+            self.assertEqual({entry["session_id"] for entry in entries}, {"event-demo"})
+            self.assertFalse(entries[1]["success"])
+            self.assertEqual(entries[1]["tool_name"], "ext_text_stats_count")
+            for private_text in ("用户文本标记", "回复正文标记", "Python Java"):
+                self.assertNotIn(private_text, log)
+
+    def test_callback_failure_does_not_block_next_subscriber(self) -> None:
+        recorder = Mock()
+        failing = Mock(side_effect=RuntimeError)
+        registry = ToolRegistry(subscriptions=(
+            ("turn_started", failing), ("turn_started", recorder), ("turn_saved", recorder),
+        ))
+        model, sessions = Mock(), Mock()
+        sessions.create.return_value = "event-demo"
+        model.stream_reply.side_effect = ModelError("模型不可用")
+        conversation = Conversation(model, sessions, None, registry)
+        with self.assertRaisesRegex(ModelError, "模型不可用"):
+            conversation.answer("问题")
+        recorder.assert_called_once_with(ExtensionEvent("turn_started", "event-demo"))
+        sessions.append_turn.assert_not_called()

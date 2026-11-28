@@ -6,6 +6,7 @@ from contextlib import closing
 from functools import partial
 from time import sleep
 
+from .extensions.events import ExtensionEvent
 from .knowledge.graph import GraphStore
 from .knowledge.graph_commands import manage_graph, parse_graph_command
 from .knowledge.memory import MemoryStore
@@ -147,6 +148,8 @@ class Conversation:
         user_message: ChatMessage = {"role": "user", "content": message}
         if control is not None:
             control.check()
+        session_id = self.session_id
+        self._tools.emit_extension_event(ExtensionEvent("turn_started", session_id))
         check_cancelled = control.check if control is not None else None
         document_request = parse_document_command(message)
         matches: list[Match] = []
@@ -222,6 +225,9 @@ class Conversation:
                         )
                     else:
                         result = {"error": f"本轮已达到 {MAX_TOOL_CALLS} 次工具调用上限，该请求未执行。"}
+                    self._tools.emit_extension_event(ExtensionEvent(
+                        "tool_finished", session_id, tool_name=call["function"]["name"], success="error" not in result,
+                    ))
                     if check_cancelled is not None:
                         check_cancelled()
                     found_warning = self._append_tool_result(messages, call, result, on_tool)
@@ -247,6 +253,7 @@ class Conversation:
         # 一轮包含两条消息。先写数据库，成功后再更新内存历史。
         self._sessions.append_turn(self.session_id, len(self.history) // 2 + 1, user_message["content"], reply)
         self.history.extend((user_message, {"role": "assistant", "content": reply}))
+        self._tools.emit_extension_event(ExtensionEvent("turn_saved", self.session_id))
 
     def _append_tool_result(
         self,

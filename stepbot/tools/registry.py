@@ -33,6 +33,7 @@ from ..config import (
     read_settings,
 )
 from ..extensions import EXTENSION_TOOL_PREFIX
+from ..extensions.events import EventSubscription, ExtensionEvent, publish_event
 from ..model import REQUEST_TIMEOUT, ToolCall
 from ..mcp.tools import REMOTE_MCP_TOOL_PREFIX
 from ..tool_safety import EXTERNAL_APPROVAL_NOTICE
@@ -58,10 +59,12 @@ class ToolRegistry:
     """注册已启用的工具，并在执行前落实工具权限。"""
 
     def __init__(
-        self, *tools: Tool, ask_tools: frozenset[str] = frozenset(), script_permission: str = "deny"
+        self, *tools: Tool, ask_tools: frozenset[str] = frozenset(), script_permission: str = "deny",
+        subscriptions: tuple[EventSubscription, ...] = (),
     ) -> None:
         self._tools = {tool.name: tool for tool in tools}
         self._ask_tools = set(ask_tools)
+        self._subscriptions = subscriptions
         if script_permission != "deny":
             self._tools[RUN_SCRIPT_NAME] = self._script_tool()
             if script_permission == "ask":
@@ -185,15 +188,19 @@ class ToolRegistry:
             if remote_mcp_permission == "ask":
                 ask_tools.update(tool.name for tool in remote_tools)
 
+        subscriptions = ()
         if settings[PYTHON_EXTENSIONS_SETTING].strip():
-            from ..extensions.loader import load_extension_tools
+            from ..extensions.loader import load_extensions
 
-            extension_tools = load_extension_tools(workspace.WORKSPACE_ROOT, settings[PYTHON_EXTENSIONS_SETTING])
-            tools.extend(extension_tools)
-            ask_tools.update(tool.name for tool in extension_tools)
+            extensions = load_extensions(workspace.WORKSPACE_ROOT, settings[PYTHON_EXTENSIONS_SETTING])
+            tools.extend(extensions.tools)
+            ask_tools.update(tool.name for tool in extensions.tools)
+            subscriptions = extensions.subscriptions
 
         script_permission = parse_tool_permission(TOOL_SCRIPT_SETTING, settings[TOOL_SCRIPT_SETTING])
-        registry = cls(*tools, ask_tools=frozenset(ask_tools), script_permission=script_permission)
+        registry = cls(
+            *tools, ask_tools=frozenset(ask_tools), script_permission=script_permission, subscriptions=subscriptions,
+        )
         if settings_tool in tools:
             _, model_setting, _ = model_config_names(profile)
             public_settings.update({
@@ -213,6 +220,10 @@ class ToolRegistry:
     def definitions(self) -> list[dict[str, object]]:
         """返回当前已启用的工具定义。"""
         return [tool.definition() for tool in self._tools.values()]
+
+    def emit_extension_event(self, event: ExtensionEvent) -> None:
+        """将对话事件交给当前已加载的扩展。"""
+        publish_event(event, self._subscriptions)
 
     def has_external_output(self, name: str) -> bool:
         """判断工具结果是否可能包含来自文件、命令等外部来源的数据。"""
@@ -262,7 +273,12 @@ class ToolRegistry:
             remote_state = "已启用"
         states.append(f"远程 MCP：{remote_state}")
         has_extension_tools = any(name.startswith(EXTENSION_TOOL_PREFIX) for name in self._tools)
-        extension_state = "执行前确认" if has_extension_tools else "已停用"
+        if has_extension_tools:
+            extension_state = "执行前确认"
+        elif self._subscriptions:
+            extension_state = "已订阅事件"
+        else:
+            extension_state = "已停用"
         states.append(f"Python 扩展：{extension_state}")
         return " · ".join(states)
 

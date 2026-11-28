@@ -246,9 +246,21 @@ uv run --extra mcp python -B -m unittest discover -s tests -p test_remote_mcp.py
 
 在 `你：` 后输入「请用 Python 扩展工具统计原文 Python Java 的字符数和词数」。看到 `ext_text_stats_count` 的参数预览后输入 `y`。工具应返回 `{"characters": 11, "words": 2}`。空格计入字符数，词数按空白分隔。输入 `n` 可拒绝本次调用。
 
-自己的扩展放在启动目录的 `extensions/<模块名>.py`，模块名以小写英文字母开头，可包含小写字母、数字和下划线。可以用英文逗号配置多个模块。每个模块提供 `register_tools()`，返回 `Tool` 对象的列表或元组。工具名由 `ext_<模块名>_<工具名>` 组成，处理函数接收参数字典和 `ToolContext`，返回字符串或抛出 `ToolError`。
+自己的扩展放在启动目录的 `extensions/<模块名>.py`，模块名以小写英文字母开头，可包含小写字母、数字和下划线。可以用英文逗号配置多个模块。提供工具的模块实现 `register_tools()`，返回 `Tool` 对象的列表或元组。工具名由 `ext_<模块名>_<工具名>` 组成，处理函数接收参数字典和 `ToolContext`，返回字符串或抛出 `ToolError`。
 
 扩展在 StepBot 进程内运行，模块顶层代码会在加载时执行。配置时只填写自己审阅并信任的本地模块。工具调用沿用终端审批，工具结果按外部内容处理。清空配置并重启可停用扩展。
+
+### 订阅问答和工具事件
+
+把 `.env` 中的配置设为 `STEPBOT_PYTHON_EXTENSIONS=text_stats,event_logger`，重启后再试一次文本统计。到项目根目录用 PowerShell 查看日志：
+
+```powershell
+Get-Content -Encoding UTF8 .stepbot-logs/extension-events.jsonl -Tail 3
+```
+
+这三行应依次是 `turn_started`、`tool_finished` 和 `turn_saved`。工具事件记录名称和 `success`，拒绝审批时为 `false`。问答保存成功后才发出 `turn_saved`。日志记录时间和会话 ID，内容字段仅保留事件元数据。
+
+扩展通过 `register_events()` 返回「事件名到回调」的字典，每个回调接收一个 `ExtensionEvent`。只观察事件的扩展可以省略 `register_tools()`。回调在产生事件的线程上同步执行，适合快速记录。单个回调抛出普通异常时，StepBot 会继续分派事件和处理问答。
 
 ## 运行项目测试
 
