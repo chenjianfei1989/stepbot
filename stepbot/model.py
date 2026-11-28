@@ -10,6 +10,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from .config import DEFAULT_PROFILE, ConfigError, model_config_names, read_settings, validate_api_base
+from .model_request_log import log_model_request
 
 REQUEST_TIMEOUT = 30
 
@@ -203,6 +204,7 @@ class ModelClient:
 
         if check_cancelled is not None:
             check_cancelled()
+        log_model_request(body)
         try:
             with urlopen(request, timeout=REQUEST_TIMEOUT) as response:
                 if response.headers.get_content_type() != "application/json":

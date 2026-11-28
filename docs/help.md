@@ -39,6 +39,19 @@
 
 `/remember` 是本地命令，单条偏好最多 500 个字符。所有会话共用当前 MySQL 数据库中的 `stepbot_memories` 表，每轮最多读取最近 20 条。偏好会进入模型请求，适合保存表达和使用习惯等内容。
 
+### 查看发给模型的请求
+
+模型请求会追加到项目目录的 `.stepbot-logs/model-requests.jsonl`。每行是一条 JSON，`timestamp` 是 UTC 时间，`body.messages` 是这一请求发给模型的消息。模型调用工具后，下一条请求还会带上工具结果。日志保留中文，终端输出和 `--once` 的管道输出沿用原来的格式。
+
+发送一条问题后，在 PowerShell 查看最后一条请求：
+
+```powershell
+Get-Content -Encoding UTF8 .stepbot-logs/model-requests.jsonl -Tail 1 |
+    ConvertFrom-Json | ConvertTo-Json -Depth 20
+```
+
+日志只写请求体，认证请求头中的 API Key 不在其中。请求体可能包含你的会话、长期记忆、检索片段和工具结果，请留在本机。日志会持续追加，文件已加入 Git 忽略规则。
+
 ### 查看和管理长期记忆
 
 在 `你：` 后或 TUI 里输入以下命令。先用列表或搜索找到 ID，再用实际 ID 更新或删除指定记忆。

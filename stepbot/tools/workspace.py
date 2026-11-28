@@ -3,17 +3,19 @@
 from pathlib import Path
 
 from ..credentials import VAULT_DIR
+from ..model_request_log import MODEL_REQUEST_LOG
 from .types import ToolError
 
 # 工具使用 StepBot 启动时的工作目录。
 WORKSPACE_ROOT = Path.cwd().resolve()
+_PRIVATE_NAMES = {".env", VAULT_DIR.name.casefold(), MODEL_REQUEST_LOG.parent.name.casefold()}
 
 
 def _is_private_path(path: Path) -> bool:
-    """识别项目凭据目录、.env 和配置向导写入的临时文件。"""
+    """识别凭据、本地配置和模型请求日志。"""
     for part in path.parts:
         name = part.casefold()
-        if name in (".env", VAULT_DIR.name.casefold()) or name.startswith(".env.stepbot-"):
+        if name in _PRIVATE_NAMES or name.startswith(".env.stepbot-"):
             return True
     return False
 
@@ -33,7 +35,7 @@ def _workspace_path(path: object) -> Path:
     if not target.is_relative_to(WORKSPACE_ROOT):
         raise ToolError("只允许读取 StepBot 启动目录及其子目录中的文件。")
     if _is_private_path(relative) or _is_private_path(target):
-        raise ToolError("文件工具无法访问项目配置或凭据库。")
+        raise ToolError("文件工具无法访问项目配置、凭据库或模型请求日志。")
     return target
 
 
