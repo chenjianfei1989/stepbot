@@ -25,7 +25,7 @@
 
 | 阅读顺序 | 类或方法 | 看什么 |
 | --- | --- | --- |
-| 1 | `_run_interactive()` 和 `_show_reply()` | 用户输入如何交给会话对象。 [main.py](../../../main.py) |
+| 1 | `run_interactive()` 和 `_show_reply()` | 用户输入如何交给会话对象。 [terminal.py](../../../stepbot/cli/terminal.py) |
 | 2 | `Conversation.answer()` | 如何构造当前请求、接收回复和保存一轮。 [chat.py](../../../stepbot/chat.py) |
 | 3 | `ChatMessage` 和 `ModelClient.stream_reply()` | 消息字典有哪些字段，客户端如何发送这些消息。 [model.py](../../../stepbot/model.py) |
 | 4 | `SessionStore.append_turn()` | 怎样把一对问答插入 MySQL 的同一行。 [session.py](../../../stepbot/session.py) |

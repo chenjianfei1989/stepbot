@@ -16,7 +16,7 @@
 
 | 阅读顺序 | 关注的位置 | 源码 |
 | --- | --- | --- |
-| 1 | _show_reply()，看队列等待和 Ctrl+C | [main.py](../../../main.py) |
+| 1 | _show_reply()，看队列等待和 Ctrl+C | [terminal.py](../../../stepbot/cli/terminal.py) |
 | 2 | TurnControl.cancel()、check()、begin_save()，看取消边界 | [chat.py](../../../stepbot/chat.py) |
 | 3 | ModelClient 流式解析中的 check_cancelled | [model.py](../../../stepbot/model.py) |
 | 4 | ChatApp.action_stop()，看界面何时恢复输入 | [tui.py](../../../stepbot/tui.py) |
@@ -25,7 +25,7 @@
 
 ### 1. 主线程分次等待队列更新
 
-当前源码 [main.py](../../../main.py)
+当前源码 [terminal.py](../../../stepbot/cli/terminal.py)
 
 ```python
 update = updates.get(timeout=0.1)

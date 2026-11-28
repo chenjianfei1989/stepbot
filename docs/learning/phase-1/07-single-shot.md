@@ -16,7 +16,7 @@
 
 | 阅读顺序 | 关注的位置 | 源码 |
 | --- | --- | --- |
-| 1 | `_parse_args()` 选择模式，`_read_once_question()` 读取问题，`_run_once()` 输出回复 | [main.py](../../../main.py) |
+| 1 | `_parse_args()` 选择模式，`read_once_question()` 读取问题，`run_once()` 输出回复 | [main.py](../../../main.py) · [terminal.py](../../../stepbot/cli/terminal.py) |
 | 2 | Conversation.answer() 的共享会话逻辑 | [chat.py](../../../stepbot/chat.py) |
 
 ## 核心代码逐段讲解
@@ -41,7 +41,7 @@ args = parser.parse_args()
 
 ### 2. 从标准输入读取整段文本
 
-当前源码 [main.py](../../../main.py)
+当前源码 [terminal.py](../../../stepbot/cli/terminal.py)
 
 ```python
 if question == "-":

@@ -93,7 +93,8 @@ uv run python main.py --profile work
 
 | 模块 | 职责 |
 | --- | --- |
-| [main.py](../main.py) | 解析参数，启动配置向导、普通命令行、终端界面或单次问答。 |
+| [main.py](../main.py) | 解析参数，初始化会话依赖并选择启动模式。 |
+| [terminal.py](../stepbot/cli/terminal.py) | 处理普通终端输入、流式回复、工具确认和单次问答。 |
 | [chat.py](../stepbot/chat.py) | 管理会话上下文，协调模型回复、中止和保存。 |
 | [model.py](../stepbot/model.py) | 加载模型配置、调用模型接口、解析流式回复。 |
 | [session.py](../stepbot/session.py) | 在 MySQL 中创建会话、恢复历史和保存轮次。 |

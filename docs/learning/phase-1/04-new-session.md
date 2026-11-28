@@ -16,7 +16,7 @@
 
 | 阅读顺序 | 关注的位置 | 源码 |
 | --- | --- | --- |
-| 1 | `_run_interactive()` 中的 `/new` 分支 | [main.py](../../../main.py) |
+| 1 | `run_interactive()` 中的 `/new` 分支 | [terminal.py](../../../stepbot/cli/terminal.py) |
 | 2 | Conversation.start_new()，看内存与持久化的切换顺序 | [chat.py](../../../stepbot/chat.py) |
 | 3 | SessionStore.create()，看新会话 ID 怎样生成 | [session.py](../../../stepbot/session.py) |
 
@@ -24,7 +24,7 @@
 
 ### 1. 在输入循环本地分流
 
-当前源码 [main.py](../../../main.py)
+当前源码 [terminal.py](../../../stepbot/cli/terminal.py)
 
 ```python
 if command == "/new":

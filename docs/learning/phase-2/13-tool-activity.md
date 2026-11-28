@@ -16,7 +16,7 @@
 
 | 阅读顺序 | 关注的位置 | 源码 |
 | --- | --- | --- |
-| 1 | 普通命令行的队列分流和 --once 输出 | [main.py](../../../main.py) |
+| 1 | 普通命令行的队列分流和 --once 输出 | [terminal.py](../../../stepbot/cli/terminal.py) |
 | 2 | ToolActivity._summary() 和 __str__()，看提示如何生成 | [activity.py](../../../stepbot/tools/activity.py) |
 | 3 | Conversation.answer()，找出调用回调的时机 | [chat.py](../../../stepbot/chat.py) |
 | 4 | ChatApp._show_tool()，看 TUI 状态 | [tui.py](../../../stepbot/tui.py) |
@@ -42,7 +42,7 @@ def _summary(self) -> str:
 
 ### 2. 在单次问答中分开工具提示和答案
 
-当前源码 [main.py](../../../main.py)
+当前源码 [terminal.py](../../../stepbot/cli/terminal.py)
 
 ```python
 reply = conversation.answer(
