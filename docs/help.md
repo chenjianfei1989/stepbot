@@ -173,13 +173,13 @@ cmd /d /c 'uv run --extra audio python main.py --transcribe question.wav | uv ru
 
 ### 安装已发布的技能
 
-把示例中的地址替换为你要安装的公开 HTTPS Markdown 原文链接。在 `你：` 后输入安装命令，核对最终来源、保存位置和完整正文后，再确认。
+用下面的公开 HTTPS 原文链接练习安装。在 `你：` 后输入安装命令，核对最终来源、保存位置和完整正文后，再确认。
 
 ```text
-/skills install example-skill https://example.org/SKILL.md
+/skills install demo-skill https://unpkg.com/orz-markdown@1.6.3/orz-markdown-skills/SKILL.md
 /skills confirm
 /skills list
-/skills use example-skill
+/skills use demo-skill
 ```
 
 预览阶段只下载内容。输入 `/skills cancel` 可丢弃预览。`/skills confirm` 保存刚才预览的那份文件，已有同名目录时会提示冲突。安装后需要单独激活。安装器只下载一个 UTF-8 Markdown 文件，适合所需步骤都写在同一文件里的技能。

@@ -41,19 +41,21 @@ skills.pending_install = SkillPreview(Skill(name, instructions), source, data)
 uv run python -B -m unittest discover -s tests -p test_skills.py -k test_install -v
 ```
 
-测试用固定下载响应检查确认前目录不存在、确认后字节一致、技能可以列出和激活。要用实际来源练习，把下面的地址换成你审阅过的公开 HTTPS Markdown 原文链接：
+测试用固定下载响应检查确认前目录不存在、确认后字节一致、技能可以列出和激活。在线练习可以直接下载 orz-markdown 1.6.3 发布包中的技能原文。[发布包说明](https://app.unpkg.com/orz-markdown@1.6.3/files/README.md)
+
+从项目根目录启动 `uv run python main.py`。在 `你：` 后先输入安装命令，看到来源和正文预览后，再逐条执行下面的命令。
 
 ```text
-/skills install demo-skill https://example.org/SKILL.md
+/skills install demo-skill https://unpkg.com/orz-markdown@1.6.3/orz-markdown-skills/SKILL.md
 /skills confirm
 /skills list
 /skills use demo-skill
 ```
 
-在普通对话的 `你：` 后逐行输入。安装器会下载单个文件，适合完整步骤都写在这个文件里的技能。
+确认后会生成 `skills/demo-skill/SKILL.md`。列表应出现 `demo-skill`，最后一条应提示已激活。本例用来验证单个 Markdown 文件的安装和激活流程。发布包中的参考文件和资源需要另行准备。
 
 ## StepBot 动手练习与参考答案
 
-预览后先输入 `/skills cancel`，再输入 `/skills confirm`。终端应提示没有待确认的技能，列表里仍没有这个新名字。
+用新名称 `demo-skill-cancel` 预览同一个链接，然后输入 `/skills cancel`，再输入 `/skills confirm`。终端应提示没有待确认的技能，列表里仍没有这个新名字。
 
 [返回学习目录](../README.md) · 功能提交 `7ea506c`
