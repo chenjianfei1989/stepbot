@@ -7,11 +7,12 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Event
 from time import monotonic, sleep
-from unittest.mock import Mock
+from unittest.mock import ANY, Mock, patch
 
 from stepbot.chat import Conversation
 from stepbot.model import ModelError
 from stepbot.session import SessionError
+from stepbot.tasks.commands import manage_tasks, parse_tasks_command
 from stepbot.tasks.store import TaskStore
 from stepbot.tasks.worker import TaskQueue
 from stepbot.tools import ToolRegistry
@@ -27,14 +28,21 @@ class TaskQueueTests(unittest.TestCase):
     def open_cursor(self):
         """用 SQLite 文件保存测试任务，仍执行实际查询和状态更新条件。"""
         with closing(sqlite3.connect(self.database, isolation_level=None)) as connection:
+            connection.create_function("CONCAT", 2, lambda first, second: first + second)
+            connection.create_function("CHAR_LENGTH", 1, len)
             with closing(connection.cursor()) as cursor:
                 def execute(sql, parameters=()):
                     if sql.lstrip().startswith("CREATE TABLE"):
                         sql = (
                             "CREATE TABLE IF NOT EXISTS stepbot_background_tasks ("
                             "id INTEGER PRIMARY KEY AUTOINCREMENT, workspace_key BLOB, profile TEXT, "
-                            "state TEXT DEFAULT 'queued', receiving INTEGER DEFAULT 0, prompt TEXT, outcome TEXT)"
+                            "state TEXT DEFAULT 'queued', receiving INTEGER DEFAULT 0, prompt TEXT, outcome TEXT, "
+                            "revision INTEGER DEFAULT 0)"
                         )
+                    elif sql.startswith("SHOW COLUMNS"):
+                        sql = "SELECT name FROM pragma_table_info('stepbot_background_tasks') WHERE name = 'revision'"
+                    elif sql.startswith("ALTER TABLE"):
+                        sql = "ALTER TABLE stepbot_background_tasks ADD COLUMN revision INTEGER DEFAULT 0"
                     return cursor.execute(sql.replace("%s", "?"), parameters)
 
                 yield CursorAdapter(cursor, execute)
@@ -91,9 +99,79 @@ class TaskQueueTests(unittest.TestCase):
             while reopened.get(identifier).state != "failed" and monotonic() < deadline:
                 sleep(0.01)
             self.assertEqual(reopened.get(identifier).outcome, "测试模型失败。")
-        model.stream_reply.assert_called_once_with([{"role": "user", "content": "独立问题"}])
+        model.stream_reply.assert_called_once_with([{"role": "user", "content": "独立问题"}], check_cancelled=ANY)
         with self.assertRaises(SessionError):
             other_workspace.get(identifier)
+
+    def test_append_keeps_new_claim_and_cancel_rejects_old_writes(self) -> None:
+        queue = TaskQueue(self.store, Mock(), "default")
+        identifier = queue.submit("原问题")
+        first = self.store.claim("default")
+        self.store.mark_receiving(first)
+
+        def command(text):
+            return manage_tasks(queue, parse_tasks_command(text))
+
+        self.assertIn("重新排队", command(f"/tasks append T{identifier} 补充  保留空格"))
+        queue.append(identifier, "第二条")
+        self.assertEqual(self.store.get(identifier).state, "queued")
+        claimed = self.store.claim("default")
+        self.assertEqual(claimed.id, first.id)
+        self.assertEqual(claimed.prompt, "原问题\n\n补充说明：补充  保留空格\n\n补充说明：第二条")
+        self.store.mark_receiving(first)
+        self.store.finish(first, "completed", "旧回复")
+        self.assertFalse(self.store.get(identifier).receiving)
+        self.assertEqual(self.store.get(identifier).state, "running")
+        with self.assertRaisesRegex(SessionError, "8000"):
+            queue.append(identifier, "超" * 7980)
+
+        self.assertIn("已取消", command(f"/tasks cancel T{identifier}"))
+        self.store.finish(claimed, "failed", "取消后的模型错误")
+        self.assertIsNone(self.store.get(identifier).outcome)
+        self.assertIn("已取消", command(f"/tasks show T{identifier}"))
+        with self.assertRaisesRegex(SessionError, "已结束"):
+            queue.append(identifier, "无效说明")
+
+        queued = queue.submit("取消排队中的任务")
+        queue.cancel(queued)
+        self.assertIsNone(self.store.claim("default"))
+
+    def test_append_interrupts_old_stream_and_regenerates_with_instruction(self) -> None:
+        streaming = Event()
+        instruction_saved = Event()
+        closed = Event()
+        old_stream_continued = Event()
+        regenerated = Event()
+
+        class Model:
+            def stream_reply(self, messages, *, check_cancelled):
+                check_cancelled()
+                if "补充说明：用 Java 对比" in messages[0]["content"]:
+                    yield "依据补充说明重新生成"
+                    regenerated.set()
+                    return
+                try:
+                    streaming.set()
+                    if not instruction_saved.wait(5):
+                        raise ModelError("等待追加说明超时。")
+                    check_cancelled()
+                    old_stream_continued.set()
+                    yield "旧回复"
+                finally:
+                    closed.set()
+
+        queue = TaskQueue(self.store, Model(), "default")
+        with patch("stepbot.tasks.worker._POLL_SECONDS", 0), queue.running():
+            identifier = queue.submit("解释生成器")
+            try:
+                self.assertTrue(streaming.wait(5))
+                queue.append(identifier, "用 Java 对比")
+            finally:
+                instruction_saved.set()
+            self.assertTrue(closed.wait(5))
+            self.assertFalse(old_stream_continued.is_set())
+            self.assertTrue(regenerated.wait(5))
+        self.assertEqual(self.store.get(identifier).outcome, "依据补充说明重新生成")
 
 
 class CursorAdapter:

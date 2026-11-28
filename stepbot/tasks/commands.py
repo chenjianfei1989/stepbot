@@ -8,18 +8,26 @@ from .store import Task
 from .worker import TaskQueue
 
 
-_USAGE = "用法：/tasks submit 问题、/tasks list、/tasks show T编号"
+_USAGE = (
+    "用法：/tasks submit 问题、/tasks list、/tasks show T编号、"
+    "/tasks append T编号 补充说明、/tasks cancel T编号"
+)
 _STATUS = {
     "queued": ("排队中", "等待领取"),
     "running": ("运行中", "等待模型回复"),
     "completed": ("已完成", "回复已保存"),
     "failed": ("失败", "失败原因已保存"),
+    "cancelled": ("已取消", "任务已停止接收结果"),
 }
 
 
 def parse_tasks_command(command: str) -> list[str] | None:
     parts = command.split(maxsplit=2)
-    return parts[1:] if parts and parts[0] == "/tasks" else None
+    if not parts or parts[0] != "/tasks":
+        return None
+    if len(parts) == 3 and parts[1] == "append":
+        return ["append", *parts[2].split(maxsplit=1)]
+    return parts[1:]
 
 
 def manage_tasks(queue: TaskQueue, args: list[str]) -> str:
@@ -33,15 +41,30 @@ def manage_tasks(queue: TaskQueue, args: list[str]) -> str:
         identifier = queue.submit(arguments[0].strip())
         return f"已提交后台任务 T{identifier}。用 /tasks show T{identifier} 查看进度。"
     if action == "show" and len(arguments) == 1:
-        match = re.fullmatch(r"T([1-9][0-9]{0,19})", arguments[0])
-        if match is not None and (identifier := int(match[1])) <= 2**64 - 1:
-            task = queue.store.get(identifier)
-            details = _describe(task, task.prompt)
-            if task.outcome is not None:
-                label = "回复" if task.state == "completed" else "失败原因"
-                details += f"\n{label}：\n{terminal_text(task.outcome)}"
-            return details
+        task = queue.store.get(_parse_id(arguments[0]))
+        details = _describe(task, task.prompt)
+        if task.outcome is not None:
+            label = "回复" if task.state == "completed" else "失败原因"
+            details += f"\n{label}：\n{terminal_text(task.outcome)}"
+        return details
+    if action == "append" and len(arguments) == 2:
+        identifier = _parse_id(arguments[0])
+        queue.append(identifier, arguments[1])
+        return f"已给后台任务 T{identifier} 追加说明，并重新排队。"
+    if action == "cancel" and len(arguments) == 1:
+        identifier = _parse_id(arguments[0])
+        queue.cancel(identifier)
+        return f"已取消后台任务 T{identifier}。"
     raise SessionError(_USAGE)
+
+
+def _parse_id(value: str) -> int:
+    match = re.fullmatch(r"T([1-9][0-9]{0,19})", value)
+    if match is not None:
+        identifier = int(match[1])
+        if identifier <= 2**64 - 1:
+            return identifier
+    raise SessionError("请输入有效的任务 ID，例如 T1。")
 
 
 def _describe(task: Task, prompt: str) -> str:
