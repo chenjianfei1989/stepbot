@@ -88,9 +88,9 @@ StepBot 用 Python 自行实现核心逻辑，通过命令行交互。本计划�
 
 ## 第七阶段 · 本地运行与维护
 
-- [x] **55** 输出结构化运行日志。用 `--diagnose` 按事件、追踪、会话或任务 ID 查询模型请求、工具调用和后台任务。日志仅保留状态、耗时和关联字段等元数据。
-- [x] **56** 支持本地常驻运行与正常退出。用 `--worker` 处理 MySQL 中的重复提醒和后台任务。退出时停止领取、等待当前任务保存结果，并关闭扩展服务。
-- [ ] **57** 支持容器化自托管。已加入镜像和 Compose 配置，复用 MySQL 并挂载配置与日志目录。待在 Docker 上验收终端对话和镜像重建，见[容器部署](docs/container.md)。
+- [x] [**55**](docs/learning/phase-7/55-structured-runtime-logs.md) 输出结构化运行日志。用 `--diagnose` 按事件、追踪、会话或任务 ID 查询模型请求、工具调用和后台任务。日志仅保留状态、耗时和关联字段等元数据。
+- [x] [**56**](docs/learning/phase-7/56-local-worker-lifecycle.md) 支持本地常驻运行与正常退出。用 `--worker` 处理 MySQL 中的重复提醒和后台任务。退出时停止领取、等待当前任务保存结果，并关闭扩展服务。
+- [ ] [**57**](docs/learning/phase-7/57-container-self-hosting.md) 支持容器化自托管。已加入镜像和 Compose 配置，复用 MySQL 并挂载配置与日志目录。待在 Docker 上验收终端对话和镜像重建，见[容器部署](docs/container.md)。
 
 ## 参考项目
 
