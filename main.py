@@ -2,6 +2,7 @@ import argparse
 import sys
 import warnings
 from getpass import GetPassWarning, getpass
+from pathlib import Path
 from queue import Empty, Queue
 from threading import Thread
 
@@ -123,7 +124,11 @@ def _parse_args() -> argparse.Namespace:
         "--browser", nargs="?", const="chromium", choices=("chromium", "msedge", "chrome"),
         help="打开浏览器测试命令行，可选用本机 Edge 或 Chrome",
     )
+    mode.add_argument("--transcribe", type=Path, metavar="音频文件", help="在本机将音频转成文字后退出")
+    parser.add_argument("--audio-model", type=Path, metavar="目录", help="指定本地转写模型目录，配合 --transcribe 使用")
     args = parser.parse_args()
+    if args.audio_model is not None and args.transcribe is None:
+        parser.error("--audio-model 需要和 --transcribe 一起使用")
     if args.resume is not None:
         if args.credentials:
             parser.error("--credentials 不能和 --resume 一起使用")
@@ -131,6 +136,8 @@ def _parse_args() -> argparse.Namespace:
             parser.error("--configure 不能和 --resume 一起使用")
         if args.browser:
             parser.error("--browser 不能和 --resume 一起使用")
+        if args.transcribe is not None:
+            parser.error("--transcribe 不能和 --resume 一起使用")
     return args
 
 
@@ -252,6 +259,10 @@ def main() -> int:
         from stepbot.browser_demo import run_browser_demo
 
         return run_browser_demo(args.browser)
+    if args.transcribe is not None:
+        from stepbot.audio import DEFAULT_MODEL_DIR, run_transcription
+
+        return run_transcription(args.transcribe, args.audio_model or DEFAULT_MODEL_DIR)
 
     question: str | None = args.once
     if question is not None:

@@ -12,6 +12,7 @@ gen
 /.env.stepbot-*.tmp
 /.stepbot-credentials/
 /.stepbot-runs/
+/.stepbot-models/
 
 # 本地浏览器截图
 /output/playwright/

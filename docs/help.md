@@ -120,6 +120,28 @@ exit
 
 `screenshot` 会将整个测试页保存为 PNG，并打印文件的绝对路径。图片保存在启动目录下的 `output/playwright/`。每次截图都会创建新文件，可以分别保留点击前后的页面。截图之前需要先执行 `open`。
 
+## 本地音频转文字
+
+在项目根目录执行一次模型下载。默认使用多语言 Whisper Tiny，下载后可在 CPU 上离线转写。 [faster-whisper 文档](https://github.com/SYSTRAN/faster-whisper) · [Hugging Face 下载命令](https://huggingface.co/docs/huggingface_hub/guides/cli)
+
+```powershell
+uv run --extra audio hf download Systran/faster-whisper-tiny --local-dir .stepbot-models/whisper-tiny
+```
+
+用自己的 WAV 或 MP3 文件替换 `question.wav`。可以录一句「北京是中国的首都吗」来验证。
+
+```powershell
+uv run --extra audio python main.py --transcribe ".\question.wav"
+```
+
+终端输出识别到的文字。可以检查或修改文字，再粘贴到 StepBot 的 `你：` 后发起对话。想直接发起单次问答时，在 PowerShell 中使用下面的命令。转写在本机运行，后半段会把识别到的文字发给已配置的对话模型，并使用现有 MySQL 会话配置。
+
+```powershell
+cmd /d /c 'uv run --extra audio python main.py --transcribe question.wav | uv run --extra audio python main.py --once -'
+```
+
+如果本机已有其他 CTranslate2 格式的 Whisper 模型，可以用 `--audio-model "模型目录"` 指定。该目录需要包含 `model.bin`、`config.json` 和 `tokenizer.json`。
+
 ## 运行项目测试
 
 在 `.env` 设置 `STEPBOT_TOOL_SHELL=ask`，重启后在 `你：` 后输入「请用 Shell 工具运行 `python -m unittest discover -s tests`」。确认预览里的命令与工作目录后，普通命令行输入 `y`，TUI 点击「确认操作」。

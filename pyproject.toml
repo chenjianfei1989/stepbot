@@ -11,3 +11,8 @@ dependencies = [
 browser = [
     "playwright>=1.65.2",
 ]
+audio = [
+    "faster-whisper>=1.2.1",
+    # faster-whisper 1.2.1 仍使用 PyAV 19 已移除的解码参数。
+    "av<19",
+]
