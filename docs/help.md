@@ -85,6 +85,8 @@
 
 在 `.env` 设置 `STEPBOT_TOOL_WEATHER=allow`，重启后在 `你：` 后输入「查一下北京市现在的天气」。终端会返回匹配到的城市、数据的当地时间、天气状况、气温、体感温度、湿度和风速。遇到同名城市可以同时给出省份、州或国家，例如「法国巴黎现在的天气」。设置为 `ask` 时，每次查询前都要确认。
 
+天气来自 Open-Meteo 的模型数据，城市定位使用 GeoNames 数据。当前接入的是 Open-Meteo 的非商业公开接口，无需 API Key。查询时向服务发送城市名称，并用匹配地点的经纬度查询天气。 [天气数据与许可](https://open-meteo.com/en/license) · [城市定位接口](https://open-meteo.com/en/docs/geocoding-api) · [服务条款](https://open-meteo.com/en/terms)
+
 ## 读取公开网页
 
 在 `.env` 设置 `STEPBOT_TOOL_WEB=allow`，重启后输入「请读取 https://www.iana.org/domains/reserved，解释哪些域名可以用于文档示例，并注明来源」。设置为 `ask` 时，每次工具调用前都需要确认。默认值为 `deny`。
@@ -110,12 +112,13 @@ open
 read
 click
 read
+screenshot
 exit
 ```
 
 第一次 `read` 会显示「点击次数：0」，第二次显示「点击次数：1」。再次输入 `open` 会重置页面。Playwright 在后台启动一个独立浏览器，只加载项目自带的测试页。这个模式无需连接模型或 MySQL，输入 `exit` 时会释放浏览器进程。
 
-天气来自 Open-Meteo 的模型数据，城市定位使用 GeoNames 数据。当前接入的是 Open-Meteo 的非商业公开接口，无需 API Key。查询时向服务发送城市名称，并用匹配地点的经纬度查询天气。 [天气数据与许可](https://open-meteo.com/en/license) · [城市定位接口](https://open-meteo.com/en/docs/geocoding-api) · [服务条款](https://open-meteo.com/en/terms)
+`screenshot` 会将整个测试页保存为 PNG，并打印文件的绝对路径。图片保存在启动目录下的 `output/playwright/`。每次截图都会创建新文件，可以分别保留点击前后的页面。截图之前需要先执行 `open`。
 
 ## 运行项目测试
 
