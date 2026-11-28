@@ -239,6 +239,7 @@ class Conversation:
                             check_cancelled=check_cancelled,
                             reserve_calls=reserve_calls,
                             external_warning=external_warning,
+                            on_activity=on_tool,
                         )
                     else:
                         result = {"error": f"本轮已达到 {MAX_TOOL_CALLS} 次工具调用上限，该请求未执行。"}

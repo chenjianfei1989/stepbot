@@ -32,6 +32,7 @@ class ToolContext:
     approve_tool: Callable[[ToolProposal], bool] | None
     check_cancelled: Callable[[], None] | None = None
     reserve_calls: Callable[[int], bool] | None = None
+    report_progress: Callable[[str], None] | None = None
 
 
 @dataclass(frozen=True)

@@ -24,6 +24,8 @@ class ToolActivity:
         return summary
 
     def _summary(self) -> str:
+        if "progress" in self.outcome:
+            return self.outcome["progress"]
         if "error" in self.outcome:
             return f"工具 {self.name} 执行失败：{self.outcome['error']}"
         if self.name in (READ_TEXT.name, READ_DOCS.name):
@@ -37,4 +39,14 @@ class ToolActivity:
         if self.name == "delegate_task":
             reply = json.loads(self.outcome["result"])
             return f"专用 Agent {reply['agent']} 已返回结果，供主 Agent 整理。"
+        if self.name == "delegate_tasks":
+            lines = ["并行委派结果"]
+            for task in json.loads(self.outcome["result"])["tasks"]:
+                label = f"子任务 {task['id']}（{task['agent']}）"
+                if task["status"] == "completed":
+                    suffix = "（回复已截断）" if task["truncated"] else ""
+                    lines.append(f"{label} 已完成{suffix}\n{task['reply']}")
+                else:
+                    lines.append(f"{label} 失败\n{task['error']}")
+            return "\n".join(lines)
         return f"工具 {self.name} 已执行，结果：{self.outcome['result']}"

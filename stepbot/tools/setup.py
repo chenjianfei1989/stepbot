@@ -116,9 +116,10 @@ def build_registry(registry_type: "type[ToolRegistry]", profile: str) -> "ToolRe
     )
     delegation_permission = parse_tool_permission(DELEGATION_SETTING, settings[DELEGATION_SETTING])
     if delegation_permission != "deny":
-        from ..delegation import build_delegation_tool
+        from ..delegation import build_delegation_tools
 
-        registry.register(build_delegation_tool(workspace.WORKSPACE_ROOT, registry, delegation_permission))
+        for tool in build_delegation_tools(workspace.WORKSPACE_ROOT, registry, delegation_permission):
+            registry.register(tool)
     if settings_tool in tools:
         _, model_setting, _ = model_config_names(profile)
         public_settings.update({

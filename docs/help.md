@@ -351,6 +351,16 @@ STEPBOT_TOOL_CALCULATOR=allow
 
 专用 Agent 收到自己的系统提示词和预览中的子任务正文。它的回复以工具结果交给主 Agent，最终回答由主 Agent 生成。设为 `ask` 时，`--once` 无法确认委派。如需在单次问答中允许委派，可显式设为 `allow`。
 
+### 并行委派两项子任务
+
+沿用上面的委派设置，同时在 `.env` 中设置 `STEPBOT_TOOL_DATETIME=allow`，然后重启。在 `你：` 后输入：
+
+> 请调用 `delegate_tasks` 并行执行两项任务。让 math 用计算器核对 123.45 × 6，让 calendar 查询本地时间及其时区偏移。最后分别汇总两项结果。
+
+权限设为 `ask` 时，先核对两项任务及各自的模型配置，一次确认后会并行发起请求。终端逐项显示执行状态，最后按提交顺序显示回复或失败原因。主 Agent 会收到两项结果，继续汇总。并行任务在这一轮对话内执行，主 Agent 的最终回答会存入会话。
+
+想观察单项失败，可以在 `agents.toml` 中把 calendar 的 `profile` 临时改成未配置的名称，例如 `missing_calendar_demo`。重启并再次执行上面的例子。calendar 应显示缺少配置，math 仍应返回 `740.7`。演示完成后把 calendar 的 `profile` 改回 `default`。
+
 ## 运行项目测试
 
 在 `.env` 设置 `STEPBOT_TOOL_SHELL=ask`，重启后在 `你：` 后输入「请用 Shell 工具运行 `python -m unittest discover -s tests`」。确认预览里的命令与工作目录后，普通命令行输入 `y`，TUI 点击「确认操作」。

@@ -188,11 +188,18 @@ class ChatApp(App[None]):
         if self._active_turn is turn:
             response.update(text)
 
-    def _show_tool(self, turn: TurnControl, activity: ToolActivity) -> None:
-        if self._active_turn is turn:
-            self.query_one("#tool-activity", Static).update(
-                f"{self._conversation.tool_status}\n{activity}"
+    async def _show_tool(self, turn: TurnControl, activity: ToolActivity) -> None:
+        if self._active_turn is not turn:
+            return
+        summary = str(activity)
+        if activity.name == "delegate_tasks" and "result" in activity.outcome:
+            # 长的子任务结果放到可滚动的对话区，保留底部输入空间。
+            await self.query_one("#history", VerticalScroll).mount(
+                Static(summary, classes="message", markup=False)
             )
+            summary = "已显示并行委派结果"
+        if self._active_turn is turn:
+            self.query_one("#tool-activity", Static).update(f"{self._conversation.tool_status}\n{summary}")
 
     @work(thread=True)
     def _run_local_command(self, command: Callable[[], str]) -> None:

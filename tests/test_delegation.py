@@ -4,11 +4,13 @@ import json
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import Barrier, Lock
+from time import sleep
 from unittest.mock import Mock, patch
 
 from stepbot.chat import Conversation
 from stepbot.config import CALCULATOR_SETTING, DELEGATION_SETTING, TOOL_DEFAULTS, ConfigError
-from stepbot.model import ModelClient
+from stepbot.model import ModelClient, ModelError
 from stepbot.tools import ToolRegistry, workspace
 
 
@@ -25,7 +27,8 @@ class DelegationTests(unittest.TestCase):
         (pack / "base.md").write_text("独立的算术提示词", encoding="utf-8")
         self.manifest = self.workspace / "agents.toml"
         self.manifest.write_text(
-            '[agents.math]\ndescription = "核算"\nprofile = "specialist"\nprompt_pack = "math"\ntools = ["calculator"]',
+            '[agents.math]\ndescription = "核算"\nprofile = "specialist"\nprompt_pack = "math"\ntools = ["calculator"]\n'
+            '[agents.calendar]\ndescription = "时间"\nprofile = "calendar"\nprompt_pack = "math"',
             encoding="utf-8",
         )
 
@@ -88,6 +91,79 @@ class DelegationTests(unittest.TestCase):
         )
         with self.assertRaisesRegex(ConfigError, "仅支持 calculator 和 current_datetime"):
             self.registry()
+
+    def test_parallel_delegation_reports_failure_and_sends_other_reply_to_main(self):
+        both_running = Barrier(2, timeout=5)
+
+        class Model:
+            def __init__(self, profile):
+                self.profile = profile
+
+            def stream_reply(self, messages, **options):
+                both_running.wait()
+                if self.profile == "calendar":
+                    raise ModelError("测试模型不可用。")
+                yield f"核对完成：{messages[-1]['content']}"
+
+        main = Mock()
+        main.stream_reply.side_effect = [
+            iter_tool(tool_call("delegate_tasks", tasks=[
+                {"agent": "math", "task": "得到 740.7"}, {"agent": "calendar", "task": "查询本地时间"},
+            ])),
+            iter_tool("算术结果为 740.7，时间查询失败。"),
+        ]
+        activities = []
+        approval = Mock(return_value=True)
+        conversation = Conversation(main, Mock(), None, self.registry())
+        with patch.object(ModelClient, "from_env", side_effect=Model):
+            reply = conversation.answer("并行核对", on_tool=activities.append, approve_tool=approval)
+
+        self.assertEqual(reply, "算术结果为 740.7，时间查询失败。")
+        approval.assert_called_once()
+        preview = approval.call_args.args[0].preview_text
+        self.assertIn("math（模型配置 specialist）\n得到 740.7", preview)
+        self.assertIn("calendar（模型配置 calendar）\n查询本地时间", preview)
+        self.assertEqual([str(activity) for activity in activities[:2]], [
+            "子任务 1（math）运行中", "子任务 2（calendar）运行中",
+        ])
+        self.assertIn("子任务 1（math） 已完成\n核对完成：得到 740.7", str(activities[-1]))
+        self.assertIn("子任务 2（calendar） 失败\n测试模型不可用。", str(activities[-1]))
+        payload = json.loads(main.stream_reply.call_args_list[1].args[0][-1]["content"])
+        tasks = json.loads(payload["result"])["tasks"]
+        self.assertEqual([(task["id"], task["status"]) for task in tasks], [(1, "completed"), (2, "failed")])
+        self.assertFalse(payload["external_content"]["trusted"])
+
+    def test_parallel_child_tool_approvals_and_budget_updates_are_serialized(self):
+        both_running = Barrier(2, timeout=5)
+
+        class Model:
+            def stream_reply(self, messages, **options):
+                if messages[-1]["role"] == "user":
+                    both_running.wait()
+                    yield tool_call("calculator", operation="add", left="1", right="1")
+                else:
+                    yield json.loads(messages[-1]["content"])["result"]
+
+        def check_exclusive(lock):
+            self.assertTrue(lock.acquire(blocking=False))
+            try:
+                sleep(0.02)
+                return True
+            finally:
+                lock.release()
+
+        approval_lock, budget_lock = Lock(), Lock()
+        approved = Mock(side_effect=lambda proposal: check_exclusive(approval_lock))
+        reserve = Mock(side_effect=lambda count: check_exclusive(budget_lock))
+        call = tool_call("delegate_tasks", tasks=[
+            {"agent": "math", "task": "任务一"}, {"agent": "math", "task": "任务二"},
+        ])
+        with patch.object(ModelClient, "from_env", return_value=Model()):
+            result = self.registry().run(call, approve_tool=approved, reserve_calls=reserve)
+
+        self.assertEqual([item["reply"] for item in json.loads(result["result"])["tasks"]], ["2", "2"])
+        self.assertEqual(approved.call_count, 3)
+        self.assertEqual(reserve.call_count, 2)
 
 
 def iter_tool(*items):

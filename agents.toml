@@ -3,3 +3,9 @@ description = "用计算器核对数字或四则运算，并说明计算过程�
 profile = "default"
 prompt_pack = "math-specialist"
 tools = ["calculator"]
+
+[agents.calendar]
+description = "查询运行 StepBot 的电脑的本地日期、时间和时区。"
+profile = "default"
+prompt_pack = "calendar-specialist"
+tools = ["current_datetime"]

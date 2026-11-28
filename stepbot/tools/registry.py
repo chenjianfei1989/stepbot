@@ -13,6 +13,7 @@ from ..model import ToolCall
 from ..mcp.tools import REMOTE_MCP_TOOL_PREFIX
 from ..tool_safety import EXTERNAL_APPROVAL_NOTICE
 from ..tool_script import MAX_SCRIPT_ARGUMENT_CHARS, MAX_SCRIPT_STEPS, ToolScriptError, run_tool_script
+from .activity import ToolActivity
 from .builtin import CALCULATOR, CURRENT_DATETIME, WAIT_TOOL_NAME
 from .execution_tools import PYTHON_INFO, RUN_PYTHON, RUN_SHELL
 from .file_changes import PATCH_TEXT, WRITE_TEXT
@@ -204,6 +205,7 @@ class ToolRegistry:
         check_cancelled: Callable[[], None] | None = None,
         reserve_calls: Callable[[int], bool] | None = None,
         external_warning: bool = False,
+        on_activity: Callable[[ToolActivity], None] | None = None,
     ) -> dict[str, str]:
         """按名称找到已启用的工具，解析参数后返回结果或错误。"""
         function = call["function"]
@@ -230,7 +232,11 @@ class ToolRegistry:
                     ))
                 approval = approve_with_notice
         try:
-            context = ToolContext(wait, approval, check_cancelled, reserve_calls)
+            def report_progress(message: str) -> None:
+                if on_activity is not None:
+                    on_activity(ToolActivity(tool.name, {"progress": message}))
+
+            context = ToolContext(wait, approval, check_cancelled, reserve_calls, report_progress)
             # 提供专用预览的工具会自行请求确认，避免重复询问。
             if tool.name in self._ask_tools and not tool.previews_before_execution:
                 _confirm_tool(context, ToolProposal(

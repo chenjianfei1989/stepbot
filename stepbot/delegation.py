@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from .config import ConfigError, model_config_names
+from .delegation_batch import run_batch
 from .model import ModelClient, ModelError, ModelMessage, read_model_reply
 from .prompts import build_system_message, load_prompt_pack
 from .tools.builtin import CALCULATOR, CURRENT_DATETIME
@@ -20,6 +21,7 @@ if TYPE_CHECKING:
 _SPECIALIST_TOOLS = {CALCULATOR.name, CURRENT_DATETIME.name}
 _TASK_LIMIT = 8000
 _TOOL_LIMIT = 3
+_BATCH_SIZE = 2
 
 
 @dataclass(frozen=True)
@@ -102,37 +104,84 @@ def _load_specialists(workspace: Path, tools: "ToolRegistry") -> dict[str, Speci
     return specialists
 
 
-def build_delegation_tool(workspace: Path, tools: "ToolRegistry", permission: str) -> Tool:
-    """按已验证的 Agent 名单生成主 Agent 使用的委派工具。"""
+@dataclass(frozen=True)
+class Assignment:
+    """保留专用 Agent 和实际发送给它的子任务正文。"""
+
+    agent: Specialist
+    task: str
+
+    def preview(self) -> str:
+        return f"{self.agent.name}（模型配置 {self.agent.profile}）\n{self.task}"
+
+    def run(self, context: ToolContext) -> dict[str, object]:
+        if context.check_cancelled is not None:
+            context.check_cancelled()
+        reply = self.agent.answer(self.task, context)
+        return {"agent": self.agent.name, "reply": reply[:_TASK_LIMIT], "truncated": len(reply) > _TASK_LIMIT}
+
+
+def _read_assignment(arguments: object, specialists: dict[str, Specialist]) -> Assignment:
+    if not isinstance(arguments, dict) or arguments.keys() != {"agent", "task"}:
+        raise ToolError("每项委派需要 agent 和 task 参数。")
+    name, task = arguments["agent"], arguments["task"]
+    if not isinstance(name, str) or name not in specialists:
+        raise ToolError("请选择已配置的专用 Agent。")
+    if not isinstance(task, str) or not task.strip() or len(task) > _TASK_LIMIT:
+        raise ToolError(f"委派任务须为 1 到 {_TASK_LIMIT} 字符的正文。")
+    return Assignment(specialists[name], task)
+
+
+def build_delegation_tools(workspace: Path, tools: "ToolRegistry", permission: str) -> tuple[Tool, Tool]:
+    """按同一组专用 Agent 配置生成单项和并行委派工具。"""
     specialists = _load_specialists(workspace, tools)
 
     def delegate(arguments: dict[str, object], context: ToolContext) -> str:
-        name, task = arguments.get("agent"), arguments.get("task")
-        if arguments.keys() != {"agent", "task"} or not isinstance(name, str) or name not in specialists:
-            raise ToolError("请选择已配置的专用 Agent，并提供 task 参数。")
-        if not isinstance(task, str) or not task.strip() or len(task) > _TASK_LIMIT:
-            raise ToolError(f"委派任务须为 1 到 {_TASK_LIMIT} 字符的正文。")
-        agent = specialists[name]
+        assignment = _read_assignment(arguments, specialists)
+        agent = assignment.agent
         if permission == "ask":
-            _confirm_tool(context, ToolProposal(f"委派给 {name}（模型配置 {agent.profile}）", task))
+            _confirm_tool(context, ToolProposal(f"委派给 {agent.name}（模型配置 {agent.profile}）", assignment.task))
         try:
-            reply = agent.answer(task, context)
+            return json.dumps(assignment.run(context), ensure_ascii=False)
         except ModelError as error:
-            raise ToolError(f"专用 Agent {name} 失败：{error}") from None
-        return json.dumps(
-            {"agent": name, "reply": reply[:_TASK_LIMIT], "truncated": len(reply) > _TASK_LIMIT}, ensure_ascii=False,
-        )
+            raise ToolError(f"专用 Agent {agent.name} 失败：{error}") from None
+
+    def delegate_batch(arguments: dict[str, object], context: ToolContext) -> str:
+        tasks = arguments.get("tasks")
+        if arguments.keys() != {"tasks"} or not isinstance(tasks, list) or len(tasks) != _BATCH_SIZE:
+            raise ToolError(f"请提供 {_BATCH_SIZE} 项独立子任务。")
+        assignments = [_read_assignment(task, specialists) for task in tasks]
+        if permission == "ask":
+            preview = "\n\n".join(f"子任务 {i} · {item.preview()}" for i, item in enumerate(assignments, 1))
+            _confirm_tool(context, ToolProposal("并行委派两项子任务", preview))
+        return json.dumps({"tasks": run_batch(assignments, context)}, ensure_ascii=False)
 
     descriptions = "；".join(f"{name}：{agent.description}" for name, agent in specialists.items())
-    return Tool(
+    properties = {
+        "agent": {"type": "string", "enum": list(specialists)},
+        "task": {"type": "string", "description": "发送给专用 Agent 的独立任务正文。仅包含解决任务所需的信息。"},
+    }
+    single = Tool(
         name="delegate_task",
         description=f"把一项独立子任务交给专用 Agent，再用返回结果回答用户。可选 Agent：{descriptions}",
-        properties={
-            "agent": {"type": "string", "enum": list(specialists)},
-            "task": {"type": "string", "description": "发送给专用 Agent 的独立任务正文。仅包含解决任务所需的信息。"},
-        },
+        properties=properties,
         handler=delegate,
         max_argument_chars=_TASK_LIMIT * 12 + 100,
         previews_before_execution=permission == "ask",
         external_output=True,
     )
+    batch = Tool(
+        name="delegate_tasks",
+        description=f"并行委派两项互不依赖的子任务。逐项查看结果和错误，再汇总回答。可选 Agent：{descriptions}",
+        properties={"tasks": {
+            "type": "array", "minItems": _BATCH_SIZE, "maxItems": _BATCH_SIZE,
+            "items": {
+                "type": "object", "properties": properties, "required": list(properties), "additionalProperties": False,
+            },
+        }},
+        handler=delegate_batch,
+        max_argument_chars=_BATCH_SIZE * single.max_argument_chars,
+        previews_before_execution=permission == "ask",
+        external_output=True,
+    )
+    return single, batch
