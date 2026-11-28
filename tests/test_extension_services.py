@@ -48,6 +48,7 @@ class ExtensionServiceTests(unittest.TestCase):
             patch.object(app, "DocumentIndex", return_value=None),
             patch.object(app, "GraphStore", return_value=None),
             patch.object(app, "RecurringStore", return_value=recurring_store),
+            patch.object(app, "TaskStore", return_value=Mock(claim=Mock(return_value=None))),
             patch("builtins.input", side_effect=exit_after_heartbeat),
             redirect_stdout(StringIO()) as captured,
         ):

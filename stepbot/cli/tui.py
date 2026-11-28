@@ -82,7 +82,9 @@ class ChatApp(App[None]):
                 )
         yield Static(self._conversation.tool_status, id="tool-activity", markup=False)
         yield Static("就绪", id="activity", markup=False)
-        yield TextArea(id="composer", placeholder="回车换行，/history、/trim N、/memory、/docs、/graph、/skills、/schedule")
+        yield TextArea(
+            id="composer", placeholder="回车换行，/history、/trim N、/memory、/docs、/graph、/skills、/schedule、/tasks",
+        )
         with Horizontal(id="approval-controls"):
             yield Button("确认操作", id="approve-tool", variant="warning")
             yield Button("拒绝操作", id="reject-tool")

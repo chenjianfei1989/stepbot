@@ -122,6 +122,7 @@ def run_interactive(conversation: Conversation, *, resumed: bool) -> int:
     print("输入 /graph 查看关系图谱命令。")
     print("输入 /skills 查看本地技能。")
     print("输入 /schedule 查看定时任务命令。")
+    print("输入 /tasks 提交或查询后台问答任务。")
     print(f"StepBot：{conversation.tool_status}")
     print(f"StepBot：{status} ID：{conversation.session_id}")
 

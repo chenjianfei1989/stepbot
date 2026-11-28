@@ -22,6 +22,8 @@ from .scheduling.scheduler import Scheduler
 from .session import SessionError, SessionStore
 from .skills.commands import manage_skills, parse_skills_command
 from .skills.local import LocalSkills
+from .tasks.commands import manage_tasks, parse_tasks_command
+from .tasks.worker import TaskQueue
 from .tool_safety import EXTERNAL_CONTENT_GUIDANCE, find_suspicious_instructions, terminal_text
 from .tools import ToolActivity, ToolRegistry, ToolProposal
 from .turn import TurnCancelled, TurnControl
@@ -39,6 +41,7 @@ class Conversation:
         prompt_sections: tuple[str, ...] = (),
         scheduler: Scheduler | None = None,
         recurring: RecurringScheduler | None = None,
+        task_queue: TaskQueue | None = None,
     ) -> None:
         self._model = model
         self._sessions = sessions
@@ -50,6 +53,7 @@ class Conversation:
         self._prompt_sections = prompt_sections
         self._scheduler = scheduler
         self._recurring = recurring
+        self._task_queue = task_queue
         self._context_start = 0
         if resume is None:
             self.session_id = sessions.create()
@@ -101,6 +105,9 @@ class Conversation:
         schedule_request = parse_schedule_command(command)
         if schedule_request is not None and self._scheduler is not None:
             return partial(manage_schedule, self._scheduler, schedule_request, self._recurring)
+        task_request = parse_tasks_command(command)
+        if task_request is not None and self._task_queue is not None:
+            return partial(manage_tasks, self._task_queue, task_request)
         return None
 
     def _manage_graph(self, arguments: str) -> str:

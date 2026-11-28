@@ -15,6 +15,8 @@ from ..scheduling.scheduler import Scheduler
 from ..scheduling.store import RecurringStore
 from ..session import SessionError, SessionStore
 from ..skills.local import LocalSkills
+from ..tasks.store import TaskStore
+from ..tasks.worker import TaskQueue
 from ..tools import ToolRegistry, workspace
 from .admin import run_configuration, run_credentials
 from .arguments import parse_args
@@ -60,17 +62,21 @@ def main() -> int:
             RecurringScheduler(RecurringStore(sessions.cursor, workspace.WORKSPACE_ROOT))
             if question is None else None
         )
+        task_queue = (
+            TaskQueue(TaskStore(sessions.cursor, workspace.WORKSPACE_ROOT), model, args.profile)
+            if question is None else None
+        )
         conversation = Conversation(
             model, sessions, args.resume, tools, memories=memories, documents=documents, graph=graph,
             skills=LocalSkills(workspace.WORKSPACE_ROOT),
             prompt_sections=prompt_sections,
-            scheduler=scheduler, recurring=recurring,
+            scheduler=scheduler, recurring=recurring, task_queue=task_queue,
         )
         with run_services(tools.extension_services):
             if question is not None:
                 return run_once(conversation, question, tools_enabled=tools.enabled)
-            assert recurring is not None
-            with scheduler.running(), recurring.running():
+            assert recurring is not None and task_queue is not None
+            with scheduler.running(), recurring.running(), task_queue.running():
                 if args.tui:
                     from .tui import ChatApp
 

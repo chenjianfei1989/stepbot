@@ -41,6 +41,7 @@ class SchedulerTests(unittest.TestCase):
             patch.object(app, "load_prompt_pack", return_value=()),
             patch.object(app, "Scheduler", return_value=scheduler),
             patch.object(app, "RecurringStore", return_value=recurring_store),
+            patch.object(app, "TaskStore", return_value=Mock(claim=Mock(return_value=None))),
             patch.object(app.ModelClient, "from_env") as model,
             patch.object(app.ToolRegistry, "from_env", return_value=ToolRegistry()),
             patch.object(app, "SessionStore", return_value=Mock()),
