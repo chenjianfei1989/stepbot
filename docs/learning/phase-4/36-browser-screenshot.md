@@ -35,7 +35,16 @@ page.screenshot(path=path, full_page=True)
 
 ## 最小可运行示例
 
-从项目根目录启动 `uv run --extra browser python main.py --browser msedge`。在 `browser>` 后逐行输入：
+这次在同一张测试页上做对照。先截一张点击次数为 0 的图，点一次「加一」，再截一张点击次数为 1 的图。
+
+在 PowerShell 启动浏览器模式：
+
+```powershell
+cd D:\2027\stepbot
+uv run --extra browser python main.py --browser msedge
+```
+
+看到 `browser>` 后逐行输入，每行按一次回车：
 
 ```text
 open
@@ -45,7 +54,17 @@ screenshot
 exit
 ```
 
-复制终端打印的两个路径并打开图片。第一张显示点击次数 0，第二张显示 1。两条路径的文件名应不同。
+两次 `screenshot` 都会打印「已保存截图」和 PNG 的绝对路径。每次运行生成的文件名会变化。复制两条路径打开图片，对照左上角的点击次数。
+
+**第一次截图，点击次数为 0**
+
+![点击前的测试页，点击次数为 0](images/36-before-click.png)
+
+**第二次截图，点击次数为 1**
+
+![点击后的测试页，点击次数为 1](images/36-after-click.png)
+
+两个文件对应同一个 `page` 对象在不同时刻的状态。`click` 更新页面中的计数，下一次 `page.screenshot()` 保存更新后的页面。
 
 ## StepBot 动手练习与参考答案
 
