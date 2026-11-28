@@ -8,10 +8,11 @@ from threading import Thread
 from stepbot.chat import Conversation, TurnCancelled, TurnControl, ToolApproval
 from stepbot.config import DEFAULT_PROFILE, ConfigError, configure, model_config_names
 from stepbot.credentials import CredentialError, DB_PASSWORD_SETTING, list_credentials, save_credential
-from stepbot.memory import MemoryStore, parse_memory_command
+from stepbot.memory import MemoryStore
 from stepbot.model import ModelClient, ModelError
+from stepbot.retrieval.index import DocumentIndex
 from stepbot.session import SessionError, SessionStore
-from stepbot.tools import ToolActivity, ToolRegistry, ToolProposal
+from stepbot.tools import ToolActivity, ToolRegistry, ToolProposal, workspace
 
 
 def _show_reply(conversation: Conversation, message: str) -> None:
@@ -195,6 +196,7 @@ def _run_interactive(conversation: Conversation, *, resumed: bool) -> int:
     print("回复生成时按 Ctrl+C 可中止本轮。")
     print("输入 /history 查看历史大小，输入 /trim N 保留最近 N 轮上下文。")
     print("输入 /remember 偏好内容保存长期记忆，输入 /memory 查看或管理。")
+    print("输入 /docs 查看文档索引，使用 /docs ask 问题查询已导入的资料。")
     print(f"StepBot：{conversation.tool_status}")
     print(f"StepBot：{status} ID：{conversation.session_id}")
 
@@ -208,9 +210,9 @@ def _run_interactive(conversation: Conversation, *, resumed: bool) -> int:
                 conversation.start_new()
                 print(f"StepBot：已开启新会话，ID：{conversation.session_id}")
                 continue
-            memory_request = parse_memory_command(command)
-            if memory_request is not None:
-                print(f"StepBot：{conversation.memory_command(*memory_request)}")
+            local_command = conversation.local_data_command(command)
+            if local_command is not None:
+                print(f"StepBot：{local_command()}")
                 continue
             history_status = conversation.history_command(command)
             if history_status is not None:
@@ -254,7 +256,8 @@ def main() -> int:
         tools = ToolRegistry.from_env(args.profile)
         sessions = SessionStore()
         memories = MemoryStore(sessions.cursor)
-        conversation = Conversation(model, sessions, args.resume, tools, memories=memories)
+        documents = DocumentIndex(sessions.cursor, workspace.WORKSPACE_ROOT)
+        conversation = Conversation(model, sessions, args.resume, tools, memories=memories, documents=documents)
     except (ConfigError, ModelError, SessionError) as error:
         print(f"StepBot：{error}", file=sys.stdout if question is None else sys.stderr)
         return 1

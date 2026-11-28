@@ -1,5 +1,7 @@
 """用 Textual 显示历史、回复片段和工具活动，并支持多行输入。"""
 
+from collections.abc import Callable
+
 from textual import on, work
 from textual.app import App, ComposeResult
 from textual.binding import Binding
@@ -7,7 +9,6 @@ from textual.containers import Horizontal, VerticalScroll
 from textual.widgets import Button, Static, TextArea
 
 from .chat import Conversation, TurnCancelled, TurnControl, ToolApproval
-from .memory import parse_memory_command
 from .model import ModelError
 from .session import SessionError
 from .tools import ToolActivity, ToolProposal
@@ -80,7 +81,7 @@ class ChatApp(App[None]):
                 )
         yield Static(self._conversation.tool_status, id="tool-activity", markup=False)
         yield Static("就绪", id="activity", markup=False)
-        yield TextArea(id="composer", placeholder="回车换行，/history 查看历史，/trim N 裁剪，/memory 查看记忆")
+        yield TextArea(id="composer", placeholder="回车换行，/history、/trim N、/memory、/docs")
         with Horizontal(id="approval-controls"):
             yield Button("确认操作", id="approve-tool", variant="warning")
             yield Button("拒绝操作", id="reject-tool")
@@ -124,12 +125,12 @@ class ChatApp(App[None]):
             self.action_close_chat()
             return
 
-        memory_request = parse_memory_command(command)
-        if memory_request is not None:
+        local_command = self._conversation.local_data_command(command)
+        if local_command is not None:
             editor.text = ""
             editor.focus()
-            self._set_activity("正在处理长期记忆…", busy=True)
-            self._run_memory_command(*memory_request)
+            self._set_activity("正在处理本地命令…", busy=True)
+            self._run_local_command(local_command)
             return
 
         history_status = self._conversation.history_command(command)
@@ -191,21 +192,21 @@ class ChatApp(App[None]):
             )
 
     @work(thread=True)
-    def _run_memory_command(self, command: str, arguments: str) -> None:
-        """在后台读取或修改长期记忆。"""
+    def _run_local_command(self, command: Callable[[], str]) -> None:
+        """在后台处理记忆和文档管理命令。"""
         try:
-            result = self._conversation.memory_command(command, arguments)
+            result = command()
         except SessionError as error:
             result = f"StepBot：{error}"
-        self.call_from_thread(self._show_memory_result, result)
+        self.call_from_thread(self._show_local_result, result)
 
-    async def _show_memory_result(self, result: str) -> None:
+    async def _show_local_result(self, result: str) -> None:
         """把多行列表放入可滚动区域，单行状态留在提示区。"""
         if "\n" in result:
             await self.query_one("#history", VerticalScroll).mount(
                 Static(f"StepBot：{result}", classes="message", markup=False)
             )
-            self._set_activity("已显示长期记忆")
+            self._set_activity("已显示结果")
         else:
             self._set_activity(result)
 
