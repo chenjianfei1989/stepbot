@@ -111,7 +111,7 @@ def main() -> int:
     if args.configure:
         return _run_configuration(args.profile)
     if args.browser:
-        from stepbot.browser_demo import run_browser_demo
+        from stepbot.browser.browser_demo import run_browser_demo
 
         return run_browser_demo(args.browser)
     if args.transcribe is not None:
