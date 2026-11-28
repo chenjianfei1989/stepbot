@@ -1455,6 +1455,7 @@ browser = [
     { name = "playwright" },
 ]
 mcp = [
+    { name = "httpx" },
     { name = "mcp" },
 ]
 
@@ -1462,7 +1463,8 @@ mcp = [
 requires-dist = [
     { name = "av", marker = "extra == 'audio'", specifier = "<19" },
     { name = "faster-whisper", marker = "extra == 'audio'", specifier = ">=1.2.1" },
-    { name = "mcp", marker = "extra == 'mcp'", specifier = ">=1.20,<2" },
+    { name = "httpx", marker = "extra == 'mcp'", specifier = ">=0.27.1,<1" },
+    { name = "mcp", marker = "extra == 'mcp'", specifier = ">=1.30,<2" },
     { name = "mysql-connector-python", specifier = ">=26.10.0" },
     { name = "playwright", marker = "extra == 'browser'", specifier = ">=1.65.2" },
     { name = "textual", specifier = ">=8.2.8" },

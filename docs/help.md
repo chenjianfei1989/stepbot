@@ -220,6 +220,26 @@ uv run --extra mcp python main.py
 
 若想核对模型收到的结果，可查看模型请求日志中本轮最后一条请求的 `body.messages`。其中的 `tool` 消息会包含词数结果。
 
+## 连接远程 MCP 服务
+
+在项目 `.env` 添加以下配置。把示例地址换成服务方提供的最终 HTTPS Streamable HTTP 入口。服务需要静态 Bearer 令牌时填入 `STEPBOT_MCP_REMOTE_TOKEN`，公开服务可留空。
+
+```dotenv
+STEPBOT_TOOL_MCP_REMOTE=ask
+STEPBOT_MCP_REMOTE_URL=https://mcp.example.org/mcp
+STEPBOT_MCP_REMOTE_TOKEN=
+```
+
+从项目根目录运行 `uv run --extra mcp python main.py`。启动时会发现服务端工具，远程工具名加上 `mcp_remote_` 前缀。输入一个需要该服务处理的问题，看到工具预览后输入 `y`。可通过模型请求日志查看工具定义和回传结果。令牌由 MCP 客户端放进 `Authorization` 请求头。StepBot 的模型请求日志记录的是另一条链路。
+
+权限默认为 `deny`。连接失败时，终端会提示检查服务地址、网络和凭据。客户端要求直接访问配置的入口，遇到重定向会停止。当前连接方式支持 Streamable HTTP 和静态 Bearer 令牌。服务要求交互式 OAuth 登录时，需要先由服务方提供可用令牌。
+
+没有远程账号时也可以运行集成测试。测试用本地 HTTP 测试服务验证发现、凭据传递和结果回传。
+
+```powershell
+uv run --extra mcp python -B -m unittest discover -s tests -p test_remote_mcp.py -v
+```
+
 ## 运行项目测试
 
 在 `.env` 设置 `STEPBOT_TOOL_SHELL=ask`，重启后在 `你：` 后输入「请用 Shell 工具运行 `python -m unittest discover -s tests`」。确认预览里的命令与工作目录后，普通命令行输入 `y`，TUI 点击「确认操作」。

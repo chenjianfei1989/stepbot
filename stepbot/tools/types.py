@@ -46,6 +46,7 @@ class Tool:
     max_argument_chars: int = 512
     previews_before_execution: bool = False
     external_output: bool = False
+    input_schema: dict[str, object] | None = None
 
     def definition(self) -> dict[str, object]:
         """生成发给 Chat Completions 的工具定义。"""
@@ -54,7 +55,7 @@ class Tool:
             "function": {
                 "name": self.name,
                 "description": self.description,
-                "parameters": {
+                "parameters": self.input_schema if self.input_schema is not None else {
                     "type": "object",
                     "properties": self.properties,
                     "required": [name for name in self.properties if name not in self.optional_parameters],

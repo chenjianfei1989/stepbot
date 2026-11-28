@@ -16,6 +16,7 @@ from ..config import (
     PATCH_FILE_SETTING,
     PYTHON_SETTING,
     READ_FILE_SETTING,
+    REMOTE_MCP_SETTING,
     SEARCH_FILES_SETTING,
     SHELL_SETTING,
     TOOL_DEFAULTS,
@@ -31,6 +32,7 @@ from ..config import (
     read_settings,
 )
 from ..model import REQUEST_TIMEOUT, ToolCall
+from ..mcp.tools import REMOTE_MCP_TOOL_PREFIX
 from ..tool_safety import EXTERNAL_APPROVAL_NOTICE
 from ..tool_script import MAX_SCRIPT_ARGUMENT_CHARS, MAX_SCRIPT_STEPS, ToolScriptError, run_tool_script
 from .builtin import CALCULATOR, CURRENT_DATETIME, WAIT_TOOL_NAME, _wait_seconds
@@ -171,6 +173,15 @@ class ToolRegistry:
             if local_mcp_permission == "ask":
                 ask_tools.update(tool.name for tool in local_tools)
 
+        remote_mcp_permission = parse_tool_permission(REMOTE_MCP_SETTING, settings[REMOTE_MCP_SETTING])
+        if remote_mcp_permission != "deny":
+            from ..mcp.remote import discover_remote_tools
+
+            remote_tools = discover_remote_tools()
+            tools.extend(remote_tools)
+            if remote_mcp_permission == "ask":
+                ask_tools.update(tool.name for tool in remote_tools)
+
         script_permission = parse_tool_permission(TOOL_SCRIPT_SETTING, settings[TOOL_SCRIPT_SETTING])
         registry = cls(*tools, ask_tools=frozenset(ask_tools), script_permission=script_permission)
         if settings_tool in tools:
@@ -232,6 +243,14 @@ class ToolRegistry:
             else:
                 state = "已启用"
             states.append(f"{label}：{state}")
+        remote_names = {name for name in self._tools if name.startswith(REMOTE_MCP_TOOL_PREFIX)}
+        if not remote_names:
+            remote_state = "已停用"
+        elif remote_names <= self._ask_tools:
+            remote_state = "执行前确认"
+        else:
+            remote_state = "已启用"
+        states.append(f"远程 MCP：{remote_state}")
         return " · ".join(states)
 
     def run(
