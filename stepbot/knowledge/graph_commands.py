@@ -3,8 +3,8 @@
 from shlex import split
 
 from .graph import Edge, GraphStore
-from .session import SessionError
-from .tool_safety import terminal_text
+from ..session import SessionError
+from ..tool_safety import terminal_text
 
 
 GRAPH_USAGE = (

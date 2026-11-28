@@ -8,10 +8,10 @@ from stepbot.chat import Conversation
 from stepbot.cli.terminal import read_once_question, run_interactive, run_once
 from stepbot.config import DEFAULT_PROFILE, ConfigError, configure, model_config_names
 from stepbot.credentials import CredentialError, DB_PASSWORD_SETTING, list_credentials, save_credential
-from stepbot.graph import GraphStore
-from stepbot.memory import MemoryStore
+from stepbot.knowledge.graph import GraphStore
+from stepbot.knowledge.memory import MemoryStore
+from stepbot.knowledge.retrieval.index import DocumentIndex
 from stepbot.model import ModelClient, ModelError
-from stepbot.retrieval.index import DocumentIndex
 from stepbot.session import SessionError, SessionStore
 from stepbot.tools import ToolRegistry, workspace
 

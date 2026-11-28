@@ -2,12 +2,12 @@
 
 from pathlib import Path
 
-from ..session import SessionError
-from ..tool_safety import terminal_text
-from ..tools.files import _read_utf8
-from ..tools.types import ToolError
-from ..tools.workspace import _workspace_path
-from ..tools import workspace
+from ...session import SessionError
+from ...tool_safety import terminal_text
+from ...tools.files import _read_utf8
+from ...tools.types import ToolError
+from ...tools.workspace import _workspace_path
+from ...tools import workspace
 from .index import DOCUMENT_PAGE_SIZE, DocumentIndex
 
 

@@ -7,8 +7,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from stepbot.chat import Conversation
-from stepbot.graph import Edge, GraphStore, find_shortest_path
-from stepbot.graph_commands import manage_graph, parse_graph_command
+from stepbot.knowledge.graph import Edge, GraphStore, find_shortest_path
+from stepbot.knowledge.graph_commands import manage_graph, parse_graph_command
 from stepbot.session import SessionError
 from stepbot.tools import ToolRegistry
 

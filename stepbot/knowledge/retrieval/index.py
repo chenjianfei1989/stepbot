@@ -10,7 +10,7 @@ from pathlib import Path
 
 from mysql.connector.abstracts import MySQLCursorAbstract
 
-from ..session import SessionError
+from ...session import SessionError
 from .text import Chunk, Match, rank_matches, split_document
 
 

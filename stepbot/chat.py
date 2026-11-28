@@ -7,13 +7,14 @@ from functools import partial
 from threading import Event, Lock
 from time import sleep
 
-from .graph import GraphStore
-from .graph_commands import manage_graph, parse_graph_command
-from .memory import MemoryStore, manage_memories, parse_memory_command
+from .knowledge.graph import GraphStore
+from .knowledge.graph_commands import manage_graph, parse_graph_command
+from .knowledge.memory import MemoryStore
+from .knowledge.memory_commands import manage_memories, parse_memory_command
+from .knowledge.retrieval.commands import manage_documents, parse_document_command
+from .knowledge.retrieval.index import DocumentIndex
+from .knowledge.retrieval.text import Match
 from .model import ChatMessage, ModelClient, ModelError, ModelMessage, SystemMessage, ToolCall
-from .retrieval.commands import manage_documents, parse_document_command
-from .retrieval.index import DocumentIndex
-from .retrieval.text import Match
 from .session import SessionError, SessionStore
 from .tool_safety import EXTERNAL_CONTENT_GUIDANCE, find_suspicious_instructions, terminal_text
 from .tools import ToolActivity, ToolRegistry, ToolProposal

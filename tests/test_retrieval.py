@@ -9,8 +9,8 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from stepbot.chat import Conversation
-from stepbot.retrieval.index import DocumentIndex
-from stepbot.retrieval.text import CHUNK_CHARACTERS, Match, rank_matches, split_document
+from stepbot.knowledge.retrieval.index import DocumentIndex
+from stepbot.knowledge.retrieval.text import CHUNK_CHARACTERS, Match, rank_matches, split_document
 from stepbot.session import SessionError
 from stepbot.tools import ToolRegistry
 

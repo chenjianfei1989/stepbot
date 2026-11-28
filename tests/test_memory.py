@@ -8,9 +8,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from stepbot.chat import Conversation
-from stepbot.memory import (
-    MAX_CONTEXT_MEMORIES, MAX_MEMORY_LENGTH, MEMORY_PAGE_SIZE, MemoryStore, manage_memories, parse_memory_command,
-)
+from stepbot.knowledge.memory import MAX_CONTEXT_MEMORIES, MAX_MEMORY_LENGTH, MEMORY_PAGE_SIZE, MemoryStore
+from stepbot.knowledge.memory_commands import manage_memories, parse_memory_command
 from stepbot.session import SessionError
 from stepbot.tool_safety import EXTERNAL_CONTENT_GUIDANCE
 from stepbot.tools import ToolRegistry

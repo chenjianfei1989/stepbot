@@ -10,7 +10,7 @@ from typing import NamedTuple
 
 from mysql.connector.abstracts import MySQLCursorAbstract
 
-from .session import SessionError
+from ..session import SessionError
 
 
 MAX_ENTITY_LENGTH = 120
