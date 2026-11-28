@@ -4,6 +4,7 @@ import sys
 
 from ..chat import Conversation
 from ..config import ConfigError
+from ..extensions.services import run_services
 from ..knowledge.graph import GraphStore
 from ..knowledge.memory import MemoryStore
 from ..knowledge.retrieval.index import DocumentIndex
@@ -56,15 +57,17 @@ def main() -> int:
             skills=LocalSkills(workspace.WORKSPACE_ROOT),
             prompt_sections=prompt_sections,
         )
+        with run_services(tools.extension_services):
+            if question is not None:
+                return run_once(conversation, question, tools_enabled=tools.enabled)
+            if args.tui:
+                from .tui import ChatApp
+
+                ChatApp(conversation, args.profile).run()
+                return 0
+            return run_interactive(conversation, resumed=args.resume is not None)
     except (ConfigError, ModelError, SessionError) as error:
         print(f"StepBot：{error}", file=sys.stdout if question is None else sys.stderr)
         return 1
-
-    if question is not None:
-        return run_once(conversation, question, tools_enabled=tools.enabled)
-    if args.tui:
-        from .tui import ChatApp
-
-        ChatApp(conversation, args.profile).run()
-        return 0
-    return run_interactive(conversation, resumed=args.resume is not None)
+    except KeyboardInterrupt:
+        return 130

@@ -262,6 +262,18 @@ Get-Content -Encoding UTF8 .stepbot-logs/extension-events.jsonl -Tail 3
 
 扩展通过 `register_events()` 返回「事件名到回调」的字典，每个回调接收一个 `ExtensionEvent`。只观察事件的扩展可以省略 `register_tools()`。回调在产生事件的线程上同步执行，适合快速记录。单个回调抛出普通异常时，StepBot 会继续分派事件和处理问答。
 
+### 运行扩展后台服务
+
+在 `.env` 设置 `STEPBOT_PYTHON_EXTENSIONS=heartbeat`，从项目根目录执行 `uv run python main.py`。看到 `你：` 后等待约 3 秒，再输入 `/exit`。回到 PowerShell 查看日志：
+
+```powershell
+Get-Content -Encoding UTF8 .stepbot-logs/extension-heartbeat.jsonl -Tail 5
+```
+
+本次运行的记录应从 `started` 开始，每隔约 2 秒追加一次 `heartbeat`，退出时留下 `stopped`。服务仅在 StepBot 的普通对话、TUI 或单次问答运行期间工作。单次问答结束较快时，可能只看到开始和停止。
+
+扩展通过 `register_services()` 返回一组无参数工厂，每个工厂创建一个上下文管理器。用 `@contextmanager` 实现时，`yield` 前启动服务，`finally` 里通知线程停止并回收资源。StepBot 按配置顺序启动，并按相反顺序关闭已启动的服务。启动某个服务失败时也会关闭前面已启动的服务。
+
 ## 运行项目测试
 
 在 `.env` 设置 `STEPBOT_TOOL_SHELL=ask`，重启后在 `你：` 后输入「请用 Shell 工具运行 `python -m unittest discover -s tests`」。确认预览里的命令与工作目录后，普通命令行输入 `y`，TUI 点击「确认操作」。

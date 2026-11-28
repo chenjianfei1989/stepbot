@@ -34,6 +34,7 @@ from ..config import (
 )
 from ..extensions import EXTENSION_TOOL_PREFIX
 from ..extensions.events import EventSubscription, ExtensionEvent, publish_event
+from ..extensions.services import ServiceRegistration
 from ..model import REQUEST_TIMEOUT, ToolCall
 from ..mcp.tools import REMOTE_MCP_TOOL_PREFIX
 from ..tool_safety import EXTERNAL_APPROVAL_NOTICE
@@ -61,10 +62,12 @@ class ToolRegistry:
     def __init__(
         self, *tools: Tool, ask_tools: frozenset[str] = frozenset(), script_permission: str = "deny",
         subscriptions: tuple[EventSubscription, ...] = (),
+        services: tuple[ServiceRegistration, ...] = (),
     ) -> None:
         self._tools = {tool.name: tool for tool in tools}
         self._ask_tools = set(ask_tools)
         self._subscriptions = subscriptions
+        self.extension_services = services
         if script_permission != "deny":
             self._tools[RUN_SCRIPT_NAME] = self._script_tool()
             if script_permission == "ask":
@@ -189,6 +192,7 @@ class ToolRegistry:
                 ask_tools.update(tool.name for tool in remote_tools)
 
         subscriptions = ()
+        services = ()
         if settings[PYTHON_EXTENSIONS_SETTING].strip():
             from ..extensions.loader import load_extensions
 
@@ -196,10 +200,12 @@ class ToolRegistry:
             tools.extend(extensions.tools)
             ask_tools.update(tool.name for tool in extensions.tools)
             subscriptions = extensions.subscriptions
+            services = extensions.services
 
         script_permission = parse_tool_permission(TOOL_SCRIPT_SETTING, settings[TOOL_SCRIPT_SETTING])
         registry = cls(
             *tools, ask_tools=frozenset(ask_tools), script_permission=script_permission, subscriptions=subscriptions,
+            services=services,
         )
         if settings_tool in tools:
             _, model_setting, _ = model_config_names(profile)
@@ -277,6 +283,8 @@ class ToolRegistry:
             extension_state = "执行前确认"
         elif self._subscriptions:
             extension_state = "已订阅事件"
+        elif self.extension_services:
+            extension_state = "后台服务已注册"
         else:
             extension_state = "已停用"
         states.append(f"Python 扩展：{extension_state}")
