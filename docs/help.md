@@ -6,6 +6,7 @@
 | --- | --- |
 | `STEPBOT_TOOL_CALCULATOR` | `calculator` 执行四则运算。 |
 | `STEPBOT_TOOL_DATETIME` | `current_datetime` 获取本机时间和时区偏移。 |
+| `STEPBOT_TOOL_WEATHER` | `get_weather` 按城市查询当前天气。 |
 | `STEPBOT_TOOL_WAIT` | `wait` 按整数秒等待。单次上限由 `STEPBOT_TOOL_WAIT_MAX_SECONDS` 配置。 |
 | `STEPBOT_TOOL_READ_FILE` | `read_text_file` 读取文本全文或指定行。 |
 | `STEPBOT_TOOL_SEARCH_FILES` | `list_files` 按文件名模式列出文件，`search_text` 搜索文本并返回行号。 |
@@ -30,6 +31,12 @@
 用 `/history` 查看会话轮数，用 `/trim N` 只保留当前上下文里最近 N 轮。裁剪仅影响本次运行中的模型请求，MySQL 仍保留完整历史。
 
 启动方式、多模型配置和会话恢复见[第一阶段开发文档](phase-1.md)。
+
+## 查询当前天气
+
+在 `.env` 设置 `STEPBOT_TOOL_WEATHER=allow`，重启后在 `你：` 后输入「查一下北京市现在的天气」。终端会返回匹配到的城市、数据的当地时间、天气状况、气温、体感温度、湿度和风速。遇到同名城市可以同时给出省份、州或国家，例如「法国巴黎现在的天气」。设置为 `ask` 时，每次查询前都要确认。
+
+天气来自 Open-Meteo 的模型数据，城市定位使用 GeoNames 数据。当前接入的是 Open-Meteo 的非商业公开接口，无需 API Key。查询时向服务发送城市名称，并用匹配地点的经纬度查询天气。 [天气数据与许可](https://open-meteo.com/en/license) · [城市定位接口](https://open-meteo.com/en/docs/geocoding-api) · [服务条款](https://open-meteo.com/en/terms)
 
 ## 运行项目测试
 

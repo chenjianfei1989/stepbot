@@ -8,6 +8,7 @@ from .files import FILE_INFO, LIST_FILES, READ_TEXT, SEARCH_TEXT
 from .help_tools import GET_SETTINGS_NAME, READ_DOCS, SEARCH_DOCS
 from .registry import RUN_SCRIPT_NAME, ToolRegistry
 from .types import Tool, ToolContext, ToolError, ToolProposal
+from .weather import GET_WEATHER
 
 __all__ = [
     "CALCULATOR",
@@ -15,6 +16,7 @@ __all__ = [
     "DELETE_FILE",
     "FILE_INFO",
     "GET_SETTINGS_NAME",
+    "GET_WEATHER",
     "LIST_FILES",
     "MAX_PYTHON_CODE_BYTES",
     "MOVE_FILE",
