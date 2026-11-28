@@ -8,7 +8,7 @@ from threading import Thread
 from stepbot.chat import Conversation, TurnCancelled, TurnControl, ToolApproval
 from stepbot.config import DEFAULT_PROFILE, ConfigError, configure, model_config_names
 from stepbot.credentials import CredentialError, DB_PASSWORD_SETTING, list_credentials, save_credential
-from stepbot.memory import MemoryStore, parse_remember_command
+from stepbot.memory import MemoryStore, parse_memory_command
 from stepbot.model import ModelClient, ModelError
 from stepbot.session import SessionError, SessionStore
 from stepbot.tools import ToolActivity, ToolRegistry, ToolProposal
@@ -194,7 +194,7 @@ def _run_interactive(conversation: Conversation, *, resumed: bool) -> int:
     print("StepBot 已启动。输入 /new 开启新会话，输入 /exit 退出。")
     print("回复生成时按 Ctrl+C 可中止本轮。")
     print("输入 /history 查看历史大小，输入 /trim N 保留最近 N 轮上下文。")
-    print("输入 /remember 偏好内容，保存跨会话使用的长期记忆。")
+    print("输入 /remember 偏好内容保存长期记忆，输入 /memory 查看或管理。")
     print(f"StepBot：{conversation.tool_status}")
     print(f"StepBot：{status} ID：{conversation.session_id}")
 
@@ -208,9 +208,9 @@ def _run_interactive(conversation: Conversation, *, resumed: bool) -> int:
                 conversation.start_new()
                 print(f"StepBot：已开启新会话，ID：{conversation.session_id}")
                 continue
-            preference = parse_remember_command(command)
-            if preference is not None:
-                print(f"StepBot：{conversation.remember(preference)}")
+            memory_request = parse_memory_command(command)
+            if memory_request is not None:
+                print(f"StepBot：{conversation.memory_command(*memory_request)}")
                 continue
             history_status = conversation.history_command(command)
             if history_status is not None:

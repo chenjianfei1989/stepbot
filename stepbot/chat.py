@@ -6,7 +6,7 @@ from contextlib import closing
 from threading import Event, Lock
 from time import sleep
 
-from .memory import MemoryStore
+from .memory import MemoryStore, manage_memories
 from .model import ChatMessage, ModelClient, ModelError, ModelMessage, SystemMessage, ToolCall
 from .session import SessionError, SessionStore
 from .tool_safety import EXTERNAL_CONTENT_GUIDANCE, find_suspicious_instructions
@@ -104,8 +104,18 @@ class Conversation:
         """保存显式输入的偏好，成功后返回终端提示。"""
         if self._memories is None:
             raise SessionError("长期记忆尚未初始化。")
+        if not preference.strip():
+            raise SessionError("用法：/remember 偏好内容")
         self._memories.save(preference)
         return "已保存长期记忆。"
+
+    def memory_command(self, command: str, arguments: str) -> str:
+        """在本地处理已识别的长期记忆命令。"""
+        if command == "/remember":
+            return self.remember(arguments)
+        if self._memories is None:
+            raise SessionError("长期记忆尚未初始化。")
+        return manage_memories(self._memories, arguments)
 
     def history_command(self, command: str) -> str | None:
         """处理 /history 和 /trim，返回轮数说明或用法提示。"""

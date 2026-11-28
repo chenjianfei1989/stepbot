@@ -7,7 +7,7 @@ from textual.containers import Horizontal, VerticalScroll
 from textual.widgets import Button, Static, TextArea
 
 from .chat import Conversation, TurnCancelled, TurnControl, ToolApproval
-from .memory import parse_remember_command
+from .memory import parse_memory_command
 from .model import ModelError
 from .session import SessionError
 from .tools import ToolActivity, ToolProposal
@@ -80,7 +80,7 @@ class ChatApp(App[None]):
                 )
         yield Static(self._conversation.tool_status, id="tool-activity", markup=False)
         yield Static("就绪", id="activity", markup=False)
-        yield TextArea(id="composer", placeholder="回车换行，/history 查看历史，/trim N 裁剪，/remember 保存偏好")
+        yield TextArea(id="composer", placeholder="回车换行，/history 查看历史，/trim N 裁剪，/memory 查看记忆")
         with Horizontal(id="approval-controls"):
             yield Button("确认操作", id="approve-tool", variant="warning")
             yield Button("拒绝操作", id="reject-tool")
@@ -124,12 +124,12 @@ class ChatApp(App[None]):
             self.action_close_chat()
             return
 
-        preference = parse_remember_command(command)
-        if preference is not None:
+        memory_request = parse_memory_command(command)
+        if memory_request is not None:
             editor.text = ""
             editor.focus()
-            self._set_activity("正在保存长期记忆…", busy=True)
-            self._save_preference(preference)
+            self._set_activity("正在处理长期记忆…", busy=True)
+            self._run_memory_command(*memory_request)
             return
 
         history_status = self._conversation.history_command(command)
@@ -191,13 +191,23 @@ class ChatApp(App[None]):
             )
 
     @work(thread=True)
-    def _save_preference(self, preference: str) -> None:
-        """在后台保存用户显式提交的长期偏好。"""
+    def _run_memory_command(self, command: str, arguments: str) -> None:
+        """在后台读取或修改长期记忆。"""
         try:
-            status = self._conversation.remember(preference)
+            result = self._conversation.memory_command(command, arguments)
         except SessionError as error:
-            status = f"StepBot：{error}"
-        self.call_from_thread(self._set_activity, status)
+            result = f"StepBot：{error}"
+        self.call_from_thread(self._show_memory_result, result)
+
+    async def _show_memory_result(self, result: str) -> None:
+        """把多行列表放入可滚动区域，单行状态留在提示区。"""
+        if "\n" in result:
+            await self.query_one("#history", VerticalScroll).mount(
+                Static(f"StepBot：{result}", classes="message", markup=False)
+            )
+            self._set_activity("已显示长期记忆")
+        else:
+            self._set_activity(result)
 
     def _finish_turn(self, turn: TurnControl, status: str) -> None:
         if self._active_turn is turn:
