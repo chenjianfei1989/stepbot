@@ -287,6 +287,22 @@ Get-Content -Encoding UTF8 .stepbot-logs/extension-heartbeat.jsonl -Tail 5
 
 `/schedule add` 接受正整数秒数，最多 365 天。提醒由本地后台线程处理，到期时保留结果供查询，输入提示可以继续使用。提醒在同一个 StepBot 进程的各个会话间共享，退出进程后会清除。
 
+### 创建重复计划
+
+在 `你：` 后逐行输入，可以分别创建固定间隔和 cron 提醒。
+
+```text
+/schedule every 5 检查测试报告
+/schedule cron "* * * * *" 整分钟提醒
+/schedule list
+```
+
+重复提醒使用 `R` 开头的 ID。用 `/schedule show R1` 查看下次触发时间、累计次数和上次结果，将 `R1` 换成创建时显示的 ID。用 `/schedule cancel R1` 停止该计划。
+
+cron 表达式的五个字段依次是分钟、小时、日、月和星期，按 UTC 计算。比如 `0 1 * * 1-5` 对应工作日北京时间 09:00。终端显示的时间带本机时区偏移。
+
+重复计划和最近一次结果保存在 MySQL，同一个工作区重启后会继续处理。StepBot 停止期间错过的多次触发，启动时合并为一次，再回到原来的节拍。
+
 ## 运行项目测试
 
 在 `.env` 设置 `STEPBOT_TOOL_SHELL=ask`，重启后在 `你：` 后输入「请用 Shell 工具运行 `python -m unittest discover -s tests`」。确认预览里的命令与工作目录后，普通命令行输入 `y`，TUI 点击「确认操作」。

@@ -17,6 +17,7 @@ from .knowledge.retrieval.text import Match
 from .model import ChatMessage, ModelClient, ModelError, ModelMessage, ToolCall
 from .prompts import build_system_message, document_prompt
 from .scheduling.commands import manage_schedule, parse_schedule_command
+from .scheduling.recurring import RecurringScheduler
 from .scheduling.scheduler import Scheduler
 from .session import SessionError, SessionStore
 from .skills.commands import manage_skills, parse_skills_command
@@ -37,6 +38,7 @@ class Conversation:
         graph: GraphStore | None = None, skills: LocalSkills | None = None,
         prompt_sections: tuple[str, ...] = (),
         scheduler: Scheduler | None = None,
+        recurring: RecurringScheduler | None = None,
     ) -> None:
         self._model = model
         self._sessions = sessions
@@ -47,6 +49,7 @@ class Conversation:
         self._skills = skills
         self._prompt_sections = prompt_sections
         self._scheduler = scheduler
+        self._recurring = recurring
         self._context_start = 0
         if resume is None:
             self.session_id = sessions.create()
@@ -97,7 +100,7 @@ class Conversation:
             return partial(manage_skills, self._skills, skill_request)
         schedule_request = parse_schedule_command(command)
         if schedule_request is not None and self._scheduler is not None:
-            return partial(manage_schedule, self._scheduler, schedule_request)
+            return partial(manage_schedule, self._scheduler, schedule_request, self._recurring)
         return None
 
     def _manage_graph(self, arguments: str) -> str:

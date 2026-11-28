@@ -10,7 +10,9 @@ from ..knowledge.memory import MemoryStore
 from ..knowledge.retrieval.index import DocumentIndex
 from ..model import ModelClient, ModelError
 from ..prompts import load_prompt_pack
+from ..scheduling.recurring import RecurringScheduler
 from ..scheduling.scheduler import Scheduler
+from ..scheduling.store import RecurringStore
 from ..session import SessionError, SessionStore
 from ..skills.local import LocalSkills
 from ..tools import ToolRegistry, workspace
@@ -54,16 +56,21 @@ def main() -> int:
         documents = DocumentIndex(sessions.cursor, workspace.WORKSPACE_ROOT)
         graph = GraphStore(sessions.cursor, workspace.WORKSPACE_ROOT)
         scheduler = Scheduler()
+        recurring = (
+            RecurringScheduler(RecurringStore(sessions.cursor, workspace.WORKSPACE_ROOT))
+            if question is None else None
+        )
         conversation = Conversation(
             model, sessions, args.resume, tools, memories=memories, documents=documents, graph=graph,
             skills=LocalSkills(workspace.WORKSPACE_ROOT),
             prompt_sections=prompt_sections,
-            scheduler=scheduler,
+            scheduler=scheduler, recurring=recurring,
         )
         with run_services(tools.extension_services):
             if question is not None:
                 return run_once(conversation, question, tools_enabled=tools.enabled)
-            with scheduler.running():
+            assert recurring is not None
+            with scheduler.running(), recurring.running():
                 if args.tui:
                     from .tui import ChatApp
 

@@ -19,6 +19,9 @@ from stepbot.tools import ToolRegistry
 class SchedulerTests(unittest.TestCase):
     def test_terminal_creates_completes_and_cancels_without_model(self) -> None:
         scheduler = Scheduler()
+        recurring_store = Mock()
+        recurring_store.earliest.return_value = None
+        recurring_store.list_reminders.return_value = ()
         commands = iter((
             "/schedule add 60 later", "/schedule cancel 1",
             "/schedule add 1 检查 测试报告", "/schedule list",
@@ -37,6 +40,7 @@ class SchedulerTests(unittest.TestCase):
             patch.object(sys, "argv", ["main.py"]),
             patch.object(app, "load_prompt_pack", return_value=()),
             patch.object(app, "Scheduler", return_value=scheduler),
+            patch.object(app, "RecurringStore", return_value=recurring_store),
             patch.object(app.ModelClient, "from_env") as model,
             patch.object(app.ToolRegistry, "from_env", return_value=ToolRegistry()),
             patch.object(app, "SessionStore", return_value=Mock()),

@@ -26,6 +26,8 @@ class ExtensionServiceTests(unittest.TestCase):
         (project / "extensions").mkdir()
         shutil.copyfile(source, project / "extensions" / "heartbeat.py")
         log = project / ".stepbot-logs" / "extension-heartbeat.jsonl"
+        recurring_store = Mock()
+        recurring_store.earliest.return_value = None
 
         def exit_after_heartbeat(prompt):
             deadline = monotonic() + 8
@@ -45,6 +47,7 @@ class ExtensionServiceTests(unittest.TestCase):
             patch.object(app, "MemoryStore", return_value=None),
             patch.object(app, "DocumentIndex", return_value=None),
             patch.object(app, "GraphStore", return_value=None),
+            patch.object(app, "RecurringStore", return_value=recurring_store),
             patch("builtins.input", side_effect=exit_after_heartbeat),
             redirect_stdout(StringIO()) as captured,
         ):
