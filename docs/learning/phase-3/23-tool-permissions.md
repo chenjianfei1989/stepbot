@@ -17,7 +17,7 @@
 | 阅读顺序 | 关注的位置 | 源码 |
 | --- | --- | --- |
 | 1 | `parse_tool_permission()` 和 `configure()` | [config.py](../../../stepbot/config.py) |
-| 2 | `ToolRegistry.from_env()`、`ToolRegistry.run()` 和 `_confirm_tool()` | [registry.py](../../../stepbot/tools/registry.py) · [types.py](../../../stepbot/tools/types.py) |
+| 2 | `build_registry()` 应用配置，`ToolRegistry.run()` 和 `_confirm_tool()` 执行审批 | [setup.py](../../../stepbot/tools/setup.py) · [registry.py](../../../stepbot/tools/registry.py) · [types.py](../../../stepbot/tools/types.py) |
 | 3 | `_show_reply()` 把预览交给主线程 | [terminal.py](../../../stepbot/cli/terminal.py) |
 | 4 | `ToolApproval` 和 TUI 的按钮事件 | [turn.py](../../../stepbot/turn.py) · [tui.py](../../../stepbot/cli/tui.py) |
 

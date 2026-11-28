@@ -17,7 +17,7 @@
 | 阅读顺序 | 关注的位置 | 源码 |
 | --- | --- | --- |
 | 1 | _find_files() 和 _is_direct_path() | [files.py](../../../stepbot/tools/files.py) · [workspace.py](../../../stepbot/tools/workspace.py) |
-| 2 | LIST_FILES、SEARCH_TEXT 与 ToolRegistry.from_env() | [files.py](../../../stepbot/tools/files.py) · [registry.py](../../../stepbot/tools/registry.py) |
+| 2 | `LIST_FILES`、`SEARCH_TEXT` 与启动时的工具装配 | [files.py](../../../stepbot/tools/files.py) · [setup.py](../../../stepbot/tools/setup.py) |
 
 ## 核心代码逐段讲解
 

@@ -82,7 +82,7 @@ class WeatherTests(unittest.TestCase):
         with patch("stepbot.tools.weather.urlopen") as request:
             for permission, state in (("deny", "已停用"), ("ask", "执行前确认"), ("allow", "已启用")):
                 with self.subTest(permission=permission), patch(
-                    "stepbot.tools.registry.read_settings", return_value=TOOL_DEFAULTS | {WEATHER_SETTING: permission}
+                    "stepbot.tools.setup.read_settings", return_value=TOOL_DEFAULTS | {WEATHER_SETTING: permission}
                 ):
                     registry = ToolRegistry.from_env()
                     self.assertIn(f"天气查询：{state}", registry.status())

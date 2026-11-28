@@ -33,7 +33,7 @@ class ToolScriptTests(unittest.TestCase):
         settings = TOOL_DEFAULTS | {
             CALCULATOR_SETTING: calculator, TOOL_SCRIPT_SETTING: script, PYTHON_SETTING: "allow",
         }
-        with patch("stepbot.tools.registry.read_settings", return_value=settings):
+        with patch("stepbot.tools.setup.read_settings", return_value=settings):
             return ToolRegistry.from_env()
 
     def test_chains_results_and_returns_outputs_only(self) -> None:

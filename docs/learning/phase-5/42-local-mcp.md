@@ -16,7 +16,8 @@
 | [local.py](../../../stepbot/mcp/local.py) | 用 `stdio_client()` 打开进程通信，初始化会话。 |
 | [demo_server.py](../../../stepbot/mcp/demo_server.py) | 注册 `word_count()`，按空白统计词数。 |
 | [tools.py](../../../stepbot/mcp/tools.py) | 将 MCP 定义和结果转换为 StepBot 工具。 |
-| [registry.py](../../../stepbot/tools/registry.py) | 读取权限、注册工具并处理审批。 |
+| [setup.py](../../../stepbot/tools/setup.py) | 读取权限，发现并注册本地 MCP 工具。 |
+| [registry.py](../../../stepbot/tools/registry.py) | 执行时处理审批。 |
 
 ## 核心代码逐段讲解
 

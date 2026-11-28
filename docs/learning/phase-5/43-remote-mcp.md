@@ -15,7 +15,8 @@ StepBot 根据显式配置连接远程服务，完成初始化并发现工具，
 | --- | --- |
 | [remote.py](../../../stepbot/mcp/remote.py) | 校验 HTTPS 端点，设置凭据和重定向处理。 |
 | [tools.py](../../../stepbot/mcp/tools.py) | 列出各页工具，调用并转换结果。 |
-| [registry.py](../../../stepbot/tools/registry.py) | 将远程工具加入通用注册表与审批流程。 |
+| [setup.py](../../../stepbot/tools/setup.py) | 把发现的远程工具加入通用注册表。 |
+| [registry.py](../../../stepbot/tools/registry.py) | 执行时处理审批。 |
 | [test_remote_mcp.py](../../../tests/test_remote_mcp.py) | 测试凭据边界、拒绝重定向和连接异常。 |
 
 ## 核心代码逐段讲解

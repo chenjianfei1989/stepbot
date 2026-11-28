@@ -28,7 +28,7 @@ class ShellToolTests(unittest.TestCase):
         self.enterContext(patch("stepbot.tools.workspace.WORKSPACE_ROOT", self.workspace))
 
     def registry(self, permission: str) -> ToolRegistry:
-        with patch("stepbot.tools.registry.read_settings", return_value=TOOL_DEFAULTS | {SHELL_SETTING: permission}):
+        with patch("stepbot.tools.setup.read_settings", return_value=TOOL_DEFAULTS | {SHELL_SETTING: permission}):
             return ToolRegistry.from_env()
 
     def test_disabled_or_unapproved_tool_does_not_start_process(self) -> None:

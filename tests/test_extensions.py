@@ -20,7 +20,7 @@ class ExtensionTests(unittest.TestCase):
         workspace = Path(__file__).resolve().parents[1]
         with (
             patch("stepbot.tools.workspace.WORKSPACE_ROOT", workspace),
-            patch("stepbot.tools.registry.read_settings", return_value=TOOL_DEFAULTS | {
+            patch("stepbot.tools.setup.read_settings", return_value=TOOL_DEFAULTS | {
                 PYTHON_EXTENSIONS_SETTING: "text_stats",
             }),
         ):
@@ -52,7 +52,7 @@ class ExtensionTests(unittest.TestCase):
         self.assertFalse(payload["external_content"]["trusted"])
 
     def test_disabled_invalid_and_missing_extensions(self) -> None:
-        with patch("stepbot.tools.registry.read_settings", return_value=TOOL_DEFAULTS):
+        with patch("stepbot.tools.setup.read_settings", return_value=TOOL_DEFAULTS):
             self.assertIn("Python 扩展：已停用", ToolRegistry.from_env().status())
         with TemporaryDirectory() as directory:
             workspace = Path(directory)
@@ -80,7 +80,7 @@ class ExtensionTests(unittest.TestCase):
             shutil.copyfile(source_root / "extensions/text_stats.py", workspace / "extensions/text_stats.py")
             with (
                 patch("stepbot.tools.workspace.WORKSPACE_ROOT", workspace),
-                patch("stepbot.tools.registry.read_settings", return_value=settings),
+                patch("stepbot.tools.setup.read_settings", return_value=settings),
             ):
                 registry = ToolRegistry.from_env()
             calls = [{"id": "demo", "type": "function", "function": {

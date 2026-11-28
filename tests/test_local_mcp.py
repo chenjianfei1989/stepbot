@@ -16,7 +16,7 @@ _TOOL_NAME = "mcp_local_word_count"
 class LocalMCPTests(unittest.TestCase):
     def test_disabled_mcp_does_not_start_discovery(self) -> None:
         with (
-            patch("stepbot.tools.registry.read_settings", return_value=TOOL_DEFAULTS),
+            patch("stepbot.tools.setup.read_settings", return_value=TOOL_DEFAULTS),
             patch("stepbot.mcp.local.discover_local_tools") as discover,
         ):
             registry = ToolRegistry.from_env()
@@ -26,7 +26,7 @@ class LocalMCPTests(unittest.TestCase):
     @unittest.skipUnless(find_spec("mcp"), "需要可选 MCP 依赖")
     def test_discovers_and_calls_real_server_then_sends_result_to_model(self) -> None:
         settings = TOOL_DEFAULTS | {LOCAL_MCP_SETTING: "ask"}
-        with patch("stepbot.tools.registry.read_settings", return_value=settings):
+        with patch("stepbot.tools.setup.read_settings", return_value=settings):
             registry = ToolRegistry.from_env()
         self.assertIn("本地 MCP：执行前确认", registry.status())
         definition, = registry.definitions()

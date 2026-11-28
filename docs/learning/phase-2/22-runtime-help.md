@@ -16,7 +16,7 @@
 
 | 阅读顺序 | 关注的位置 | 源码 |
 | --- | --- | --- |
-| 1 | ToolRegistry.from_env()、_get_settings()、_help_documents() | [registry.py](../../../stepbot/tools/registry.py) · [help_tools.py](../../../stepbot/tools/help_tools.py) |
+| 1 | `build_registry()` 组装公开设置，`_get_settings()` 和 `_help_documents()` 提供查询 | [setup.py](../../../stepbot/tools/setup.py) · [help_tools.py](../../../stepbot/tools/help_tools.py) |
 | 2 | model_config_names() 与 read_settings() | [config.py](../../../stepbot/config.py) |
 | 3 | main() 的 profile 参数如何传入工具 | [app.py](../../../stepbot/cli/app.py) |
 | 4 | 自带工具帮助文档 | [help.md](../../../docs/help.md) |
@@ -25,17 +25,13 @@
 
 ### 1. 按允许公开的字段构造运行设置
 
-当前源码 [registry.py](../../../stepbot/tools/registry.py)
+当前源码见 [setup.py](../../../stepbot/tools/setup.py) 和 [registry.py](../../../stepbot/tools/registry.py)。
 
 ```python
 public_settings.update({
     "profile": profile,
     "model": read_settings({model_setting: ""})[model_setting].strip(),
-    "enabled_tools": sorted(registry._tools),
-    "tools_requiring_approval": sorted(
-        tool.name for tool in registry._tools.values()
-        if tool.name in registry._ask_tools or tool.previews_before_execution
-    ),
+    **registry.tool_settings(),
     "model_request_timeout_seconds": REQUEST_TIMEOUT,
 })
 ```

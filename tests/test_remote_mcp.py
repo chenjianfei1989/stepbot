@@ -24,7 +24,7 @@ _SETTINGS = TOOL_DEFAULTS | {
 class RemoteMCPTests(unittest.TestCase):
     def test_disabled_or_invalid_configuration_does_not_connect(self) -> None:
         with (
-            patch("stepbot.tools.registry.read_settings", return_value=TOOL_DEFAULTS),
+            patch("stepbot.tools.setup.read_settings", return_value=TOOL_DEFAULTS),
             patch("stepbot.mcp.remote.discover_remote_tools") as discover,
         ):
             self.assertIn("远程 MCP：已停用", ToolRegistry.from_env().status())
@@ -72,7 +72,7 @@ class RemoteMCPTests(unittest.TestCase):
                     yield client
 
         with (
-            patch("stepbot.tools.registry.read_settings", return_value=_SETTINGS),
+            patch("stepbot.tools.setup.read_settings", return_value=_SETTINGS),
             patch("stepbot.mcp.remote.read_settings", return_value=_SETTINGS),
             patch("httpx.AsyncClient", side_effect=test_client),
         ):

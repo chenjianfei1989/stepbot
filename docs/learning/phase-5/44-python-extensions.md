@@ -14,6 +14,7 @@
 | 阅读位置 | 负责的工作 |
 | --- | --- |
 | [loader.py](../../../stepbot/extensions/loader.py) | 用 `importlib` 加载模块并验证注册结果。 |
+| [setup.py](../../../stepbot/tools/setup.py) | 将配置中的扩展工具加入注册表。 |
 | [text_stats.py](../../../extensions/text_stats.py) | 声明 `Tool`，统计原文字符数和词数。 |
 | [types.py](../../../stepbot/tools/types.py) | 定义参数字典、处理函数和工具上下文。 |
 | [registry.py](../../../stepbot/tools/registry.py) | 在请求执行前用终端确认。 |
