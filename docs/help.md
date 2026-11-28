@@ -155,6 +155,22 @@ cmd /d /c 'uv run --extra audio python main.py --transcribe question.wav | uv ru
 
 如果本机已有其他 CTranslate2 格式的 Whisper 模型，可以用 `--audio-model "模型目录"` 指定。该目录需要包含 `model.bin`、`config.json` 和 `tokenizer.json`。
 
+## 使用本地 Skills
+
+在启动目录的 `skills/<名称>/SKILL.md` 编写技能步骤。名称用小写英文字母、数字和连字符，Markdown 文件使用 UTF-8，最大 16 KiB。项目自带 `three-point-summary` 作为示例。
+
+从项目根目录启动 `uv run python main.py`，在 `你：` 后逐行输入：
+
+```text
+/skills list
+/skills use three-point-summary
+请总结：团队在 6 月 12 日完成了第一轮测试，发现 2 个问题。下一步安排第二轮回归测试。
+```
+
+列表会显示技能名称和当前状态。激活后，示例回答应按「主题」「要点」「下一步」三行组织。也可以在请求日志的 `body.messages` 中查看发给模型的技能说明。
+
+每个会话同时激活一个技能。`/skills off`、`/new` 或重新启动会清除激活状态，编辑文件后可再次输入 `/skills use 名称` 载入新内容。技能正文随问答发送给已配置的模型，工具权限和审批仍由 StepBot 执行。普通命令行和 TUI 都能使用这些命令。
+
 ## 运行项目测试
 
 在 `.env` 设置 `STEPBOT_TOOL_SHELL=ask`，重启后在 `你：` 后输入「请用 Shell 工具运行 `python -m unittest discover -s tests`」。确认预览里的命令与工作目录后，普通命令行输入 `y`，TUI 点击「确认操作」。

@@ -9,6 +9,7 @@ from ..knowledge.memory import MemoryStore
 from ..knowledge.retrieval.index import DocumentIndex
 from ..model import ModelClient, ModelError
 from ..session import SessionError, SessionStore
+from ..skills.local import LocalSkills
 from ..tools import ToolRegistry, workspace
 from .admin import run_configuration, run_credentials
 from .arguments import parse_args
@@ -50,6 +51,7 @@ def main() -> int:
         graph = GraphStore(sessions.cursor, workspace.WORKSPACE_ROOT)
         conversation = Conversation(
             model, sessions, args.resume, tools, memories=memories, documents=documents, graph=graph,
+            skills=LocalSkills(workspace.WORKSPACE_ROOT),
         )
     except (ConfigError, ModelError, SessionError) as error:
         print(f"StepBot：{error}", file=sys.stdout if question is None else sys.stderr)

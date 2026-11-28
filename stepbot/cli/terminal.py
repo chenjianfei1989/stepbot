@@ -120,6 +120,7 @@ def run_interactive(conversation: Conversation, *, resumed: bool) -> int:
     print("输入 /remember 偏好内容保存长期记忆，输入 /memory 查看或管理。")
     print("输入 /docs 查看文档索引，使用 /docs ask 问题查询已导入的资料。")
     print("输入 /graph 查看关系图谱命令。")
+    print("输入 /skills 查看本地技能。")
     print(f"StepBot：{conversation.tool_status}")
     print(f"StepBot：{status} ID：{conversation.session_id}")
 
