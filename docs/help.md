@@ -171,6 +171,19 @@ cmd /d /c 'uv run --extra audio python main.py --transcribe question.wav | uv ru
 
 每个会话同时激活一个技能。`/skills off`、`/new` 或重新启动会清除激活状态，编辑文件后可再次输入 `/skills use 名称` 载入新内容。技能正文随问答发送给已配置的模型，工具权限和审批仍由 StepBot 执行。普通命令行和 TUI 都能使用这些命令。
 
+### 安装已发布的技能
+
+把示例中的地址替换为你要安装的公开 HTTPS Markdown 原文链接。在 `你：` 后输入安装命令，核对最终来源、保存位置和完整正文后，再确认。
+
+```text
+/skills install example-skill https://example.org/SKILL.md
+/skills confirm
+/skills list
+/skills use example-skill
+```
+
+预览阶段只下载内容。输入 `/skills cancel` 可丢弃预览。`/skills confirm` 保存刚才预览的那份文件，已有同名目录时会提示冲突。安装后需要单独激活。安装器只下载一个 UTF-8 Markdown 文件，适合所需步骤都写在同一文件里的技能。
+
 ## 运行项目测试
 
 在 `.env` 设置 `STEPBOT_TOOL_SHELL=ask`，重启后在 `你：` 后输入「请用 Shell 工具运行 `python -m unittest discover -s tests`」。确认预览里的命令与工作目录后，普通命令行输入 `y`，TUI 点击「确认操作」。

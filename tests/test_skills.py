@@ -3,7 +3,7 @@
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from stepbot.chat import Conversation
 from stepbot.session import SessionError
@@ -72,3 +72,41 @@ class LocalSkillTests(unittest.TestCase):
                 self.skill_file.write_bytes(content)
                 self.command("/skills use brief-summary")
         self.assertIs(self.skills.active, previous)
+
+    def test_install_uses_previewed_bytes_and_requires_explicit_activation(self) -> None:
+        url = "https://example.org/skills/SKILL.md"
+        final_url = "https://example.org/releases/SKILL.md"
+        data = "# 新技能\n请先写一个摘要。\n".encode()
+        target = self.workspace / "skills" / "published" / "SKILL.md"
+        response = final_url, "text/plain", None, data
+        with patch("stepbot.skills.install.fetch_public_document", return_value=response) as fetch:
+            preview = self.command(f"/skills install published {url}")
+            self.assertIn(final_url, preview)
+            self.assertIn("请先写一个摘要。", preview)
+            self.assertFalse(target.parent.exists())
+            self.assertNotIn("published", self.command("/skills list"))
+            self.assertIn("已安装技能", self.command("/skills confirm"))
+            fetch.assert_called_once()
+        self.assertEqual(target.read_bytes(), data)
+        self.assertIn("published", self.command("/skills list"))
+        self.assertIsNone(self.skills.active)
+        self.command("/skills use published")
+        self.conversation.answer("总结")
+        self.assertIn("请先写一个摘要。", self.requests[-1][0]["content"])
+
+    def test_cancel_and_existing_destination_prevent_installation(self) -> None:
+        url = "https://example.org/SKILL.md"
+        target = self.workspace / "skills" / "published" / "SKILL.md"
+        response = url, "text/plain", None, b"# Demo"
+        with patch("stepbot.skills.install.fetch_public_document", return_value=response):
+            self.command(f"/skills install published {url}")
+            self.command("/skills cancel")
+            with self.assertRaises(SessionError):
+                self.command("/skills confirm")
+            self.assertFalse(target.parent.exists())
+            self.command(f"/skills install published {url}")
+            target.parent.mkdir()
+            target.write_bytes(b"existing skill")
+            with self.assertRaises(SessionError):
+                self.command("/skills confirm")
+        self.assertEqual(target.read_bytes(), b"existing skill")

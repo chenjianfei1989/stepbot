@@ -182,17 +182,22 @@ class _PublicConnection(HTTPConnection):
         self.close()
 
 
-def _fetch_page(url: str, check_cancelled: Callable[[], None] | None) -> dict[str, object]:
-    """跟随有限的跳转，读取限定大小的公开文档。"""
+def fetch_public_document(
+    url: str, check_cancelled: Callable[[], None] | None, *,
+    media_types: tuple[str, ...], max_bytes: int, https_only: bool = False,
+) -> tuple[str, str, str | None, bytes]:
+    """读取公开文档，额外读取一个字节供调用方判断是否超限。"""
     deadline = monotonic() + REQUEST_SECONDS
     try:
         for hop in range(MAX_REDIRECTS + 1):
             target = _destination(url)
+            if https_only and target.scheme != "https":
+                raise ToolError("此操作只接受 HTTPS 地址。")
             addresses = _resolve(target, deadline, check_cancelled)
             connection = _PublicConnection(target, addresses, deadline)
             try:
                 connection.request("GET", target.resource, headers={
-                    "Accept": "text/html, text/plain", "Accept-Encoding": "identity",
+                    "Accept": ", ".join(media_types), "Accept-Encoding": "identity",
                     "User-Agent": "StepBot/0.1",
                 })
                 with closing(connection.getresponse()) as response:
@@ -207,25 +212,19 @@ def _fetch_page(url: str, check_cancelled: Callable[[], None] | None) -> dict[st
                         raise ToolError(f"网页服务返回 HTTP {response.status}。")
                     media_type = response.headers.get_content_type()
                     encoding = response.getheader("Content-Encoding", "identity").strip().lower()
-                    if media_type not in ("text/plain", "text/html") or encoding not in ("", "identity"):
-                        raise ToolError("当前只支持读取 HTML 和纯文本页面。")
+                    if media_type not in media_types or encoding not in ("", "identity"):
+                        raise ToolError("当前只支持指定的文本类型和未压缩响应。")
                     raw = bytearray()
-                    while len(raw) <= MAX_BODY_BYTES:
+                    while len(raw) <= max_bytes:
                         if check_cancelled is not None:
                             check_cancelled()
                         _remaining(deadline)
-                        part = response.read1(min(8192, MAX_BODY_BYTES + 1 - len(raw)))
+                        part = response.read1(min(8192, max_bytes + 1 - len(raw)))
                         if not part:
                             break
                         raw.extend(part)
                     _remaining(deadline)
-                    text = extract_text(bytes(raw[:MAX_BODY_BYTES]), media_type, response.headers.get_content_charset())
-                    if not text:
-                        raise ToolError("网页中没有可读取的文本。")
-                    return {
-                        "url": target.url, "text": text[:MAX_TEXT_CHARACTERS],
-                        "truncated": len(raw) > MAX_BODY_BYTES or len(text) > MAX_TEXT_CHARACTERS,
-                    }
+                    return target.url, media_type, response.headers.get_content_charset(), bytes(raw)
             finally:
                 connection.finish()
     except TimeoutError:
@@ -237,6 +236,20 @@ def _fetch_page(url: str, check_cancelled: Callable[[], None] | None) -> dict[st
             raise ToolError("网页读取超时，请稍后再试。") from None
         raise ToolError("无法读取网页，请检查地址和网络。") from None
     raise ToolError("无法读取网页。")
+
+
+def _fetch_page(url: str, check_cancelled: Callable[[], None] | None) -> dict[str, object]:
+    """提取可读网页文本并标记超限的正文。"""
+    final_url, media_type, charset, raw = fetch_public_document(
+        url, check_cancelled, media_types=("text/html", "text/plain"), max_bytes=MAX_BODY_BYTES,
+    )
+    text = extract_text(raw[:MAX_BODY_BYTES], media_type, charset)
+    if not text:
+        raise ToolError("网页中没有可读取的文本。")
+    return {
+        "url": final_url, "text": text[:MAX_TEXT_CHARACTERS],
+        "truncated": len(raw) > MAX_BODY_BYTES or len(text) > MAX_TEXT_CHARACTERS,
+    }
 
 
 def _read_web_page(arguments: dict[str, object], context: ToolContext) -> str:

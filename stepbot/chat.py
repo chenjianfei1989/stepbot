@@ -54,6 +54,7 @@ class Conversation:
         self._context_start = 0
         if self._skills is not None:
             self._skills.clear()
+            self._skills.pending_install = None
 
     def remember(self, preference: str) -> str:
         """保存显式输入的偏好，成功后返回终端提示。"""

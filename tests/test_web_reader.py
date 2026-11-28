@@ -9,8 +9,8 @@ from unittest.mock import call, patch
 
 from stepbot.config import TOOL_DEFAULTS, WEB_SETTING
 from stepbot.model import ToolCall
-from stepbot.tools import READ_WEB_PAGE, ToolActivity, ToolRegistry
-from stepbot.tools.web_reader import MAX_BODY_BYTES, MAX_TEXT_CHARACTERS
+from stepbot.tools import READ_WEB_PAGE, ToolActivity, ToolError, ToolRegistry
+from stepbot.tools.web_reader import MAX_BODY_BYTES, MAX_TEXT_CHARACTERS, fetch_public_document
 
 
 URL = "https://example.org/docs"
@@ -92,6 +92,16 @@ class WebReaderTests(unittest.TestCase):
         with patch(f"{READER}._resolve") as resolve, patch(f"{READER}._PublicConnection") as connect:
             connect.return_value.getresponse.return_value = _Response(status=302, Location="http://127.0.0.1/")
             self.assertIn("公网地址", self.registry.run(_web_call())["error"])
+            resolve.assert_called_once()
+            connect.assert_called_once()
+
+    def test_https_download_does_not_follow_http_redirect(self) -> None:
+        with patch(f"{READER}._resolve") as resolve, patch(f"{READER}._PublicConnection") as connect:
+            connect.return_value.getresponse.return_value = _Response(
+                status=302, Location="http://example.org/SKILL.md",
+            )
+            with self.assertRaisesRegex(ToolError, "只接受 HTTPS"):
+                fetch_public_document(URL, None, media_types=("text/plain",), max_bytes=1024, https_only=True)
             resolve.assert_called_once()
             connect.assert_called_once()
 
