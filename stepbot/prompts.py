@@ -32,13 +32,14 @@ def _read_pack_file(path: Path, limit: int) -> bytes:
     return data
 
 
-def load_prompt_pack(workspace: Path) -> tuple[str, ...]:
+def load_prompt_pack(workspace: Path, *, name: str | None = None) -> tuple[str, ...]:
     """按 pack.toml 的顺序读取基础提示词和配置的片段。"""
-    name = read_settings({PROMPT_PACK_SETTING: ""})[PROMPT_PACK_SETTING].strip()
-    if not name:
-        return ()
+    if name is None:
+        name = read_settings({PROMPT_PACK_SETTING: ""})[PROMPT_PACK_SETTING].strip()
+        if not name:
+            return ()
     if len(name) > 64 or not _PACK_NAME.fullmatch(name):
-        raise ConfigError("STEPBOT_PROMPT_PACK 应为最多 64 个小写字母、数字和连字符。")
+        raise ConfigError("提示词包名称应为最多 64 个小写字母、数字和连字符。")
     directory = workspace.resolve() / "prompts" / name
     manifest = _read_pack_file(directory / "pack.toml", MAX_PROMPT_BYTES)
     try:

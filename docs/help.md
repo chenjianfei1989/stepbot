@@ -336,6 +336,21 @@ cron 表达式的五个字段依次是分钟、小时、日、月和星期，按
 
 正常输入 `/exit` 会等待当前正在执行的任务保存结果。进程被强制关闭后，任务可能暂时仍显示「运行中」。后台线程每 5 秒续租，租约在最后一次续租后 45 秒到期，之后运行中的 StepBot 会重新领取。重新生成会发送原问题和已保存的补充说明，已经收到但还未保存的回复片段会丢弃。这种情况下，同一个问题可能再次发送给模型。
 
+## 委派给专用 Agent
+
+在项目的 `.env` 加入以下设置，重启 StepBot。两项设置分别控制是否允许委派，以及是否允许计算器运行。
+
+```dotenv
+STEPBOT_TOOL_DELEGATION=ask
+STEPBOT_TOOL_CALCULATOR=allow
+```
+
+在 `你：` 后输入「请调用 `delegate_task`，交给 math Agent 用计算器核对 123.45 × 6，并总结结果。」确认预览里的模型配置和任务正文后，普通终端输入 `y`，TUI 点击确认。主 Agent 应收到 math 的结果并回复 `740.7`。主模型和专用模型都需要支持工具调用。
+
+工作目录里的 `agents.toml` 为每个 Agent 声明 `profile`（模型配置名）、`prompt_pack`（`prompts/` 下的包名）和 `tools`（工具名单）。示例 math 使用 `default`，也可以改成已经配好的另一套模型。工具名单可选 `calculator` 和 `current_datetime`，并沿用它们的全局启用状态和确认要求。
+
+专用 Agent 收到自己的系统提示词和预览中的子任务正文。它的回复以工具结果交给主 Agent，最终回答由主 Agent 生成。设为 `ask` 时，`--once` 无法确认委派。如需在单次问答中允许委派，可显式设为 `allow`。
+
 ## 运行项目测试
 
 在 `.env` 设置 `STEPBOT_TOOL_SHELL=ask`，重启后在 `你：` 后输入「请用 Shell 工具运行 `python -m unittest discover -s tests`」。确认预览里的命令与工作目录后，普通命令行输入 `y`，TUI 点击「确认操作」。

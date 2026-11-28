@@ -2,7 +2,6 @@
 
 import json
 from collections.abc import Callable
-from contextlib import closing
 from functools import partial
 from time import sleep
 
@@ -14,7 +13,7 @@ from .knowledge.memory_commands import manage_memories, parse_memory_command
 from .knowledge.retrieval.commands import manage_documents, parse_document_command
 from .knowledge.retrieval.index import DocumentIndex
 from .knowledge.retrieval.text import Match
-from .model import ChatMessage, ModelClient, ModelError, ModelMessage, ToolCall
+from .model import ChatMessage, ModelClient, ModelError, ModelMessage, ToolCall, read_model_reply
 from .prompts import build_system_message, document_prompt
 from .scheduling.commands import manage_schedule, parse_schedule_command
 from .scheduling.recurring import RecurringScheduler
@@ -215,8 +214,9 @@ class Conversation:
             while True:
                 # definitions 列出已启用的工具。这里判断本轮是否还剩调用次数。
                 has_tool_calls_remaining = tool_count < MAX_TOOL_CALLS
-                text, calls = self._read_reply(
-                    messages, on_chunk, check_cancelled, definitions, allow_tools=has_tool_calls_remaining
+                text, calls = read_model_reply(
+                    self._model, messages, tools=definitions, allow_tools=has_tool_calls_remaining,
+                    on_chunk=on_chunk, check_cancelled=check_cancelled,
                 )
                 replies.append(text)
                 if not calls:
@@ -299,36 +299,3 @@ class Conversation:
             "content": json.dumps(payload, ensure_ascii=False),
         })
         return bool(warnings)
-
-    def _read_reply(
-        self,
-        messages: list[ModelMessage],
-        on_chunk: Callable[[str], None] | None,
-        check_cancelled: Callable[[], None] | None,
-        definitions: list[dict[str, object]],
-        *,
-        allow_tools: bool,
-    ) -> tuple[str, list[ToolCall]]:
-        """读取一次模型响应，返回拼好的文本与完整工具调用列表。"""
-        if check_cancelled is not None:
-            check_cancelled()
-        parts: list[str] = []
-        calls: list[ToolCall] = []
-        with closing(
-            self._model.stream_reply(
-                messages, check_cancelled=check_cancelled, tools=definitions, allow_tools=allow_tools
-            )
-        ) as stream:
-            for item in stream:
-                if check_cancelled is not None:
-                    check_cancelled()
-                if isinstance(item, str):
-                    if item:
-                        parts.append(item)
-                        if on_chunk is not None:
-                            on_chunk(item)
-                else:
-                    calls.append(item)
-        if len({call["id"] for call in calls}) != len(calls):
-            raise ModelError("模型服务返回了重复的工具调用 ID。")
-        return "".join(parts), calls

@@ -1,0 +1,5 @@
+[agents.math]
+description = "用计算器核对数字或四则运算，并说明计算过程。"
+profile = "default"
+prompt_pack = "math-specialist"
+tools = ["calculator"]

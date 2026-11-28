@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 from ..config import (
     CALCULATOR_SETTING,
     DATETIME_SETTING,
+    DELEGATION_SETTING,
     HELP_TOOLS_SETTING,
     LOCAL_MCP_SETTING,
     MANAGE_FILES_SETTING,
@@ -113,6 +114,11 @@ def build_registry(registry_type: "type[ToolRegistry]", profile: str) -> "ToolRe
         *tools, ask_tools=frozenset(ask_tools), script_permission=script_permission, subscriptions=subscriptions,
         services=services,
     )
+    delegation_permission = parse_tool_permission(DELEGATION_SETTING, settings[DELEGATION_SETTING])
+    if delegation_permission != "deny":
+        from ..delegation import build_delegation_tool
+
+        registry.register(build_delegation_tool(workspace.WORKSPACE_ROOT, registry, delegation_permission))
     if settings_tool in tools:
         _, model_setting, _ = model_config_names(profile)
         public_settings.update({

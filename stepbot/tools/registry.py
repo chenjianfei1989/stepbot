@@ -123,6 +123,17 @@ class ToolRegistry:
         """返回当前已启用的工具定义。"""
         return [tool.definition() for tool in self._tools.values()]
 
+    def subset(self, names: tuple[str, ...]) -> "ToolRegistry":
+        """复制选中的已启用工具，并保留这些工具的确认要求。"""
+        selected = [self._tools[name] for name in names if name in self._tools]
+        return ToolRegistry(*selected, ask_tools=frozenset(self._ask_tools.intersection(names)))
+
+    def register(self, tool: Tool) -> None:
+        """向启动时装配的注册表添加一个工具。"""
+        if tool.name in self._tools:
+            raise ValueError(f"工具名称重复：{tool.name}。")
+        self._tools[tool.name] = tool
+
     def emit_extension_event(self, event: ExtensionEvent) -> None:
         """将对话事件交给当前已加载的扩展。"""
         publish_event(event, self._subscriptions)
@@ -154,6 +165,7 @@ class ToolRegistry:
             (RUN_SHELL.name, "Shell 测试"),
             (RUN_PYTHON.name, "Python 执行"),
             (RUN_SCRIPT_NAME, "组合工具脚本"),
+            ("delegate_task", "Agent 委派"),
             ("mcp_local_word_count", "本地 MCP"),
         )
         states = []

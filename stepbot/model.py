@@ -3,6 +3,7 @@
 import json
 import re
 from collections.abc import Callable, Generator, Iterable, Iterator
+from contextlib import closing
 from dataclasses import dataclass, field
 from http.client import HTTPException
 from typing import Literal, TypedDict
@@ -65,6 +66,38 @@ ModelMessage = SystemMessage | ChatMessage | AssistantToolMessage | ToolResultMe
 
 class ModelError(Exception):
     """模型配置或请求失败时可显示给用户的错误。"""
+
+
+def read_model_reply(
+    model: "ModelClient",
+    messages: list[ModelMessage],
+    *,
+    tools: list[dict[str, object]],
+    allow_tools: bool,
+    check_cancelled: Callable[[], None] | None = None,
+    on_chunk: Callable[[str], None] | None = None,
+) -> tuple[str, list[ToolCall]]:
+    """读取一次模型响应，返回拼好的文本与完整工具调用列表。"""
+    if check_cancelled is not None:
+        check_cancelled()
+    parts: list[str] = []
+    calls: list[ToolCall] = []
+    with closing(model.stream_reply(
+        messages, check_cancelled=check_cancelled, tools=tools, allow_tools=allow_tools,
+    )) as stream:
+        for item in stream:
+            if check_cancelled is not None:
+                check_cancelled()
+            if isinstance(item, str):
+                if item:
+                    parts.append(item)
+                    if on_chunk is not None:
+                        on_chunk(item)
+            else:
+                calls.append(item)
+    if len({call["id"] for call in calls}) != len(calls):
+        raise ModelError("模型服务返回了重复的工具调用 ID。")
+    return "".join(parts), calls
 
 
 def _event_data(

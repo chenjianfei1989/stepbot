@@ -34,4 +34,7 @@ class ToolActivity:
             return f"工具 {self.name} 已读取网页（{len(page['text'])} 字符{suffix}）"
         if self.name in (LIST_FILES.name, SEARCH_TEXT.name, SEARCH_DOCS.name):
             return f"工具 {self.name} 已完成，返回 {len(json.loads(self.outcome['result'])['matches'])} 条结果"
+        if self.name == "delegate_task":
+            reply = json.loads(self.outcome["result"])
+            return f"专用 Agent {reply['agent']} 已返回结果，供主 Agent 整理。"
         return f"工具 {self.name} 已执行，结果：{self.outcome['result']}"
