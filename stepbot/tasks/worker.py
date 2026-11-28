@@ -3,7 +3,6 @@
 from collections.abc import Iterator
 from contextlib import closing, contextmanager
 from threading import Event, Thread
-from time import monotonic
 
 from ..model import ModelClient, ModelError
 from ..session import SessionError
@@ -11,11 +10,12 @@ from .store import ClaimedTask, TaskStore
 
 
 _POLL_SECONDS = 2
+_HEARTBEAT_SECONDS = 5
 _MAX_PROMPT_CHARS = 8000
 
 
 class _TaskSuperseded(Exception):
-    """当前执行已被取消或被追加说明后的版本替代。"""
+    """当前执行已失去租约，需停止读取模型回复。"""
 
 
 class TaskQueue:
@@ -75,8 +75,36 @@ class TaskQueue:
             self._run_task(claimed)
 
     def _run_task(self, task: ClaimedTask) -> None:
+        with self._keep_lease(task) as lease_lost:
+            self._run_claimed_task(task, lease_lost)
+
+    @contextmanager
+    def _keep_lease(self, task: ClaimedTask) -> Iterator[Event]:
+        """用独立线程续租，模型还在等网络响应时也能续租。"""
+        stop = Event()
+        lost = Event()
+
+        def heartbeat() -> None:
+            while not stop.wait(_HEARTBEAT_SECONDS):
+                try:
+                    if not self.store.renew_lease(task):
+                        lost.set()
+                        return
+                except SessionError:
+                    # 连接恢复后再判断租约是否仍有效。
+                    continue
+
+        worker = Thread(target=heartbeat, name="stepbot-task-heartbeat", daemon=True)
+        worker.start()
         try:
-            outcome = self._generate(task)
+            yield lost
+        finally:
+            stop.set()
+            worker.join()
+
+    def _run_claimed_task(self, task: ClaimedTask, lease_lost: Event) -> None:
+        try:
+            outcome = self._generate(task, lease_lost)
             state = "completed"
         except _TaskSuperseded:
             return
@@ -84,7 +112,7 @@ class TaskQueue:
             outcome = str(error)
             state = "failed"
         # 写入失败时只重试保存，避免重新向模型发同一个问题。
-        while True:
+        while not lease_lost.is_set():
             try:
                 self.store.finish(task, state, outcome)
                 return
@@ -92,22 +120,9 @@ class TaskQueue:
                 if self._stop.wait(_POLL_SECONDS):
                     return
 
-    def _generate(self, task: ClaimedTask) -> str:
-        next_check = 0.0
-
+    def _generate(self, task: ClaimedTask, lease_lost: Event) -> str:
         def check_current() -> None:
-            """流式读取期间定期检查数据库，避免每个片段都访问 MySQL。"""
-            nonlocal next_check
-            now = monotonic()
-            if now < next_check:
-                return
-            next_check = now + _POLL_SECONDS
-            try:
-                current = self.store.is_current(task)
-            except SessionError:
-                # 暂时无法查询时继续读流，写入结果前仍由版本条件保护。
-                return
-            if not current:
+            if lease_lost.is_set():
                 raise _TaskSuperseded
 
         chunks: list[str] = []

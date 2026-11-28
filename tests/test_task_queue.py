@@ -2,6 +2,7 @@
 
 import sqlite3
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing, contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -22,6 +23,7 @@ class TaskQueueTests(unittest.TestCase):
     def setUp(self) -> None:
         self.workspace = Path(self.enterContext(TemporaryDirectory()))
         self.database = self.workspace / "tasks.sqlite"
+        self.now = 1000
         self.store = TaskStore(self.open_cursor, self.workspace)
 
     @contextmanager
@@ -30,6 +32,8 @@ class TaskQueueTests(unittest.TestCase):
         with closing(sqlite3.connect(self.database, isolation_level=None)) as connection:
             connection.create_function("CONCAT", 2, lambda first, second: first + second)
             connection.create_function("CHAR_LENGTH", 1, len)
+            connection.create_function("UTC_TIMESTAMP", 1, lambda precision: self.now)
+            connection.create_function("TIMESTAMPADD", 3, lambda unit, seconds, now: now + seconds)
             with closing(connection.cursor()) as cursor:
                 def execute(sql, parameters=()):
                     if sql.lstrip().startswith("CREATE TABLE"):
@@ -37,12 +41,11 @@ class TaskQueueTests(unittest.TestCase):
                             "CREATE TABLE IF NOT EXISTS stepbot_background_tasks ("
                             "id INTEGER PRIMARY KEY AUTOINCREMENT, workspace_key BLOB, profile TEXT, "
                             "state TEXT DEFAULT 'queued', receiving INTEGER DEFAULT 0, prompt TEXT, outcome TEXT, "
-                            "revision INTEGER DEFAULT 0)"
+                            "revision INTEGER DEFAULT 0, lease_until INTEGER)"
                         )
                     elif sql.startswith("SHOW COLUMNS"):
-                        sql = "SELECT name FROM pragma_table_info('stepbot_background_tasks') WHERE name = 'revision'"
-                    elif sql.startswith("ALTER TABLE"):
-                        sql = "ALTER TABLE stepbot_background_tasks ADD COLUMN revision INTEGER DEFAULT 0"
+                        sql = "SELECT name FROM pragma_table_info('stepbot_background_tasks') WHERE name = %s"
+                    sql = sql.replace("TIMESTAMPADD(SECOND,", "TIMESTAMPADD('SECOND',")
                     return cursor.execute(sql.replace("%s", "?"), parameters)
 
                 yield CursorAdapter(cursor, execute)
@@ -154,14 +157,17 @@ class TaskQueueTests(unittest.TestCase):
                     streaming.set()
                     if not instruction_saved.wait(5):
                         raise ModelError("等待追加说明超时。")
-                    check_cancelled()
+                    deadline = monotonic() + 5
+                    while monotonic() < deadline:
+                        check_cancelled()
+                        sleep(0.01)
                     old_stream_continued.set()
                     yield "旧回复"
                 finally:
                     closed.set()
 
         queue = TaskQueue(self.store, Model(), "default")
-        with patch("stepbot.tasks.worker._POLL_SECONDS", 0), queue.running():
+        with patch("stepbot.tasks.worker._HEARTBEAT_SECONDS", 0.01), queue.running():
             identifier = queue.submit("解释生成器")
             try:
                 self.assertTrue(streaming.wait(5))
@@ -172,6 +178,71 @@ class TaskQueueTests(unittest.TestCase):
             self.assertFalse(old_stream_continued.is_set())
             self.assertTrue(regenerated.wait(5))
         self.assertEqual(self.store.get(identifier).outcome, "依据补充说明重新生成")
+
+    def test_expired_claim_is_recovered_once_and_keeps_saved_results(self) -> None:
+        finished = self.store.add("default", "已完成任务")
+        self.store.finish(self.store.claim("default"), "completed", "保存的结果")
+        identifier = self.store.add("default", "中断任务")
+        previous = self.store.claim("default")
+        self.store.mark_receiving(previous)
+
+        reopened = TaskStore(self.open_cursor, self.workspace)
+        other = TaskStore(self.open_cursor, self.workspace)
+        self.assertIsNone(reopened.claim("default"))
+        self.now += 45
+        self.assertFalse(self.store.renew_lease(previous))
+        self.store.finish(previous, "completed", "已过期的结果")
+        self.assertIsNone(self.store.get(identifier).outcome)
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(lambda store: store.claim("default"), (reopened, other)))
+        claimed, = [result for result in results if result is not None]
+        self.assertEqual(claimed.id, identifier)
+        self.assertGreater(claimed.revision, previous.revision)
+        self.assertFalse(reopened.get(identifier).receiving)
+        self.store.finish(previous, "failed", "旧执行的错误")
+        reopened.finish(claimed, "completed", "恢复成功")
+        self.assertEqual(other.get(identifier).outcome, "恢复成功")
+        self.assertEqual(other.get(finished).outcome, "保存的结果")
+        self.assertIsNone(other.claim("default"))
+
+    def test_waiting_model_keeps_its_claim_through_heartbeat(self) -> None:
+        waiting = Event()
+        release = Event()
+        renewed = Event()
+
+        class Model:
+            def stream_reply(self, messages, **options):
+                waiting.set()
+                if not release.wait(5):
+                    raise ModelError("等待测试信号超时。")
+                yield "正常完成"
+
+        renew = self.store.renew_lease
+
+        def record_renewal(task):
+            result = renew(task)
+            if result and self.now >= 1030:
+                renewed.set()
+            return result
+
+        queue = TaskQueue(self.store, Model(), "default")
+        other = TaskStore(self.open_cursor, self.workspace)
+        with (
+            patch("stepbot.tasks.worker._HEARTBEAT_SECONDS", 0.01),
+            patch.object(self.store, "renew_lease", side_effect=record_renewal),
+            queue.running(),
+        ):
+            identifier = queue.submit("等待模型响应")
+            try:
+                self.assertTrue(waiting.wait(5))
+                self.now += 30
+                self.assertTrue(renewed.wait(5))
+                self.now += 16
+                self.assertIsNone(other.claim("default"))
+            finally:
+                release.set()
+        self.assertEqual(other.get(identifier).outcome, "正常完成")
 
 
 class CursorAdapter:

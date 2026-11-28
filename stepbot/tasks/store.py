@@ -14,6 +14,15 @@ from mysql.connector.errorcode import ER_DUP_FIELDNAME
 from ..session import SessionError
 
 
+_LEASE_SECONDS = 45
+_CLAIMABLE = (
+    "(state = 'queued' OR (state = 'running' AND (lease_until IS NULL OR lease_until <= UTC_TIMESTAMP(6))))"
+)
+_ACTIVE_CLAIM = (
+    "workspace_key = %s AND id = %s AND revision = %s AND state = 'running' AND lease_until > UTC_TIMESTAMP(6)"
+)
+
+
 @dataclass(frozen=True)
 class Task:
     id: int
@@ -53,24 +62,27 @@ class TaskStore:
                     receiving TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否已收到第一个模型回复片段',
                     prompt TEXT NOT NULL COMMENT '用户提交的独立问题',
                     outcome LONGTEXT NULL COMMENT '完整回复或失败原因',
-                    revision BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '追加说明后递增的版本号',
+                    revision BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '每次领取或追加说明时递增的版本号',
+                    lease_until DATETIME(6) NULL COMMENT '本次领取的有效期截止时间，使用 UTC',
                     KEY idx_background_tasks_queue (workspace_key, state, id)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='StepBot 工作区后台问答任务'
                 """
             )
-            self._ensure_revision(cursor)
+            self._ensure_column(
+                cursor, "revision", "BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '任务版本号'",
+            )
+            self._ensure_column(
+                cursor, "lease_until", "DATETIME(6) NULL COMMENT '本次领取的有效期截止时间，使用 UTC'",
+            )
 
     @staticmethod
-    def _ensure_revision(cursor: MySQLCursorAbstract) -> None:
-        """给上一阶段创建的任务表补充版本字段，已有记录默认使用第 0 版。"""
-        cursor.execute("SHOW COLUMNS FROM stepbot_background_tasks LIKE 'revision'")
+    def _ensure_column(cursor: MySQLCursorAbstract, name: str, definition: str) -> None:
+        """升级旧任务表，保留已有记录。"""
+        cursor.execute("SHOW COLUMNS FROM stepbot_background_tasks WHERE Field = %s", (name,))
         if cursor.fetchone() is not None:
             return
         try:
-            cursor.execute(
-                "ALTER TABLE stepbot_background_tasks ADD COLUMN "
-                "revision BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '追加说明后递增的版本号'"
-            )
+            cursor.execute(f"ALTER TABLE stepbot_background_tasks ADD COLUMN {name} {definition}")
         except Error as error:
             # 两个进程同时启动时，另一个进程可能刚刚添加了同一列。
             if error.errno != ER_DUP_FIELDNAME:
@@ -104,30 +116,32 @@ class TaskStore:
         return Task(*row)
 
     def claim(self, profile: str) -> ClaimedTask | None:
-        """两个进程同时选中一条任务时，只有成功更新排队状态的进程能执行。"""
+        """领取排队或租约过期的任务，每次领取签发新版本。"""
         with self._cursor() as cursor:
             cursor.execute(
                 "SELECT id, revision, prompt FROM stepbot_background_tasks "
-                "WHERE workspace_key = %s AND profile = %s AND state = 'queued' ORDER BY id LIMIT 1",
+                f"WHERE workspace_key = %s AND profile = %s AND {_CLAIMABLE} ORDER BY id LIMIT 1",
                 (self._workspace, profile),
             )
             row = cursor.fetchone()
             if row is None:
                 return None
-            task = ClaimedTask(*row)
+            identifier, revision, prompt = row
+            # 版本和到期条件都参与更新，两个进程中最多只有一个能成功领取。
             cursor.execute(
-                "UPDATE stepbot_background_tasks SET state = 'running' "
-                "WHERE workspace_key = %s AND id = %s AND revision = %s AND state = 'queued'",
-                (self._workspace, task.id, task.revision),
+                "UPDATE stepbot_background_tasks SET state = 'running', receiving = 0, "
+                "revision = revision + 1, lease_until = TIMESTAMPADD(SECOND, %s, UTC_TIMESTAMP(6)) "
+                f"WHERE workspace_key = %s AND id = %s AND revision = %s AND {_CLAIMABLE}",
+                (_LEASE_SECONDS, self._workspace, identifier, revision),
             )
-            return task if cursor.rowcount == 1 else None
+            return ClaimedTask(identifier, revision + 1, prompt) if cursor.rowcount == 1 else None
 
     def append(self, identifier: int, suffix: str, limit: int) -> bool:
         """追加说明并重新排队，确保已有线程的写回条件同时失效。"""
         with self._cursor() as cursor:
             cursor.execute(
                 "UPDATE stepbot_background_tasks SET prompt = CONCAT(prompt, %s), "
-                "revision = revision + 1, state = 'queued', receiving = 0 "
+                "revision = revision + 1, state = 'queued', receiving = 0, lease_until = NULL "
                 "WHERE workspace_key = %s AND id = %s AND state IN ('queued', 'running') "
                 "AND CHAR_LENGTH(prompt) <= %s",
                 (suffix, self._workspace, identifier, limit - len(suffix)),
@@ -137,34 +151,35 @@ class TaskStore:
     def cancel(self, identifier: int) -> bool:
         with self._cursor() as cursor:
             cursor.execute(
-                "UPDATE stepbot_background_tasks SET state = 'cancelled', receiving = 0 "
+                "UPDATE stepbot_background_tasks SET state = 'cancelled', receiving = 0, lease_until = NULL "
                 "WHERE workspace_key = %s AND id = %s AND state IN ('queued', 'running')",
                 (self._workspace, identifier),
             )
             return cursor.rowcount == 1
 
-    def is_current(self, task: ClaimedTask) -> bool:
+    def renew_lease(self, task: ClaimedTask) -> bool:
+        """仅允许仍持有有效租约的线程延长截止时间。"""
         with self._cursor() as cursor:
             cursor.execute(
-                "SELECT 1 FROM stepbot_background_tasks "
-                "WHERE workspace_key = %s AND id = %s AND revision = %s AND state = 'running'",
-                (self._workspace, task.id, task.revision),
+                "UPDATE stepbot_background_tasks SET lease_until = TIMESTAMPADD(SECOND, %s, UTC_TIMESTAMP(6)) "
+                f"WHERE {_ACTIVE_CLAIM}",
+                (_LEASE_SECONDS, self._workspace, task.id, task.revision),
             )
-            return cursor.fetchone() is not None
+            return cursor.rowcount == 1
 
     def mark_receiving(self, task: ClaimedTask) -> None:
         with self._cursor() as cursor:
             cursor.execute(
                 "UPDATE stepbot_background_tasks SET receiving = 1 "
-                "WHERE workspace_key = %s AND id = %s AND revision = %s AND state = 'running'",
+                f"WHERE {_ACTIVE_CLAIM}",
                 (self._workspace, task.id, task.revision),
             )
 
     def finish(self, task: ClaimedTask, state: str, outcome: str) -> None:
-        """任务取消或换版后，旧线程保存的回复和错误都会被忽略。"""
+        """只有当前有效租约可以保存回复或错误。"""
         with self._cursor() as cursor:
             cursor.execute(
-                "UPDATE stepbot_background_tasks SET state = %s, outcome = %s "
-                "WHERE workspace_key = %s AND id = %s AND revision = %s AND state = 'running'",
+                "UPDATE stepbot_background_tasks SET state = %s, outcome = %s, lease_until = NULL "
+                f"WHERE {_ACTIVE_CLAIM}",
                 (state, outcome, self._workspace, task.id, task.revision),
             )
