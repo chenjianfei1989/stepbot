@@ -274,6 +274,19 @@ Get-Content -Encoding UTF8 .stepbot-logs/extension-heartbeat.jsonl -Tail 5
 
 扩展通过 `register_services()` 返回一组无参数工厂，每个工厂创建一个上下文管理器。用 `@contextmanager` 实现时，`yield` 前启动服务，`finally` 里通知线程停止并回收资源。StepBot 按配置顺序启动，并按相反顺序关闭已启动的服务。启动某个服务失败时也会关闭前面已启动的服务。
 
+## 创建一次性定时提醒
+
+在项目目录运行 `uv run python main.py`，然后在普通终端或 TUI 里依次输入：
+
+```text
+/schedule add 5 检查测试报告
+/schedule list
+```
+
+记下创建时输出的数字 ID。等 5 秒后输入 `/schedule show 1`，把 `1` 换成实际 ID。任务状态应为「已完成」，并显示完成时间和执行结果「检查测试报告」。想练习取消，可以再创建一条 30 秒后的提醒，并在到期前用 `/schedule cancel ID` 取消。
+
+`/schedule add` 接受正整数秒数，最多 365 天。提醒由本地后台线程处理，到期时保留结果供查询，输入提示可以继续使用。提醒在同一个 StepBot 进程的各个会话间共享，退出进程后会清除。
+
 ## 运行项目测试
 
 在 `.env` 设置 `STEPBOT_TOOL_SHELL=ask`，重启后在 `你：` 后输入「请用 Shell 工具运行 `python -m unittest discover -s tests`」。确认预览里的命令与工作目录后，普通命令行输入 `y`，TUI 点击「确认操作」。

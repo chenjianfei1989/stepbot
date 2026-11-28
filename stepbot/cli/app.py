@@ -10,6 +10,7 @@ from ..knowledge.memory import MemoryStore
 from ..knowledge.retrieval.index import DocumentIndex
 from ..model import ModelClient, ModelError
 from ..prompts import load_prompt_pack
+from ..scheduling.scheduler import Scheduler
 from ..session import SessionError, SessionStore
 from ..skills.local import LocalSkills
 from ..tools import ToolRegistry, workspace
@@ -52,20 +53,23 @@ def main() -> int:
         memories = MemoryStore(sessions.cursor)
         documents = DocumentIndex(sessions.cursor, workspace.WORKSPACE_ROOT)
         graph = GraphStore(sessions.cursor, workspace.WORKSPACE_ROOT)
+        scheduler = Scheduler()
         conversation = Conversation(
             model, sessions, args.resume, tools, memories=memories, documents=documents, graph=graph,
             skills=LocalSkills(workspace.WORKSPACE_ROOT),
             prompt_sections=prompt_sections,
+            scheduler=scheduler,
         )
         with run_services(tools.extension_services):
             if question is not None:
                 return run_once(conversation, question, tools_enabled=tools.enabled)
-            if args.tui:
-                from .tui import ChatApp
+            with scheduler.running():
+                if args.tui:
+                    from .tui import ChatApp
 
-                ChatApp(conversation, args.profile).run()
-                return 0
-            return run_interactive(conversation, resumed=args.resume is not None)
+                    ChatApp(conversation, args.profile).run()
+                    return 0
+                return run_interactive(conversation, resumed=args.resume is not None)
     except (ConfigError, ModelError, SessionError) as error:
         print(f"StepBot：{error}", file=sys.stdout if question is None else sys.stderr)
         return 1

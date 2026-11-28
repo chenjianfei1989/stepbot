@@ -16,6 +16,8 @@ from .knowledge.retrieval.index import DocumentIndex
 from .knowledge.retrieval.text import Match
 from .model import ChatMessage, ModelClient, ModelError, ModelMessage, ToolCall
 from .prompts import build_system_message, document_prompt
+from .scheduling.commands import manage_schedule, parse_schedule_command
+from .scheduling.scheduler import Scheduler
 from .session import SessionError, SessionStore
 from .skills.commands import manage_skills, parse_skills_command
 from .skills.local import LocalSkills
@@ -34,6 +36,7 @@ class Conversation:
         *, memories: MemoryStore | None = None, documents: DocumentIndex | None = None,
         graph: GraphStore | None = None, skills: LocalSkills | None = None,
         prompt_sections: tuple[str, ...] = (),
+        scheduler: Scheduler | None = None,
     ) -> None:
         self._model = model
         self._sessions = sessions
@@ -43,6 +46,7 @@ class Conversation:
         self._graph = graph
         self._skills = skills
         self._prompt_sections = prompt_sections
+        self._scheduler = scheduler
         self._context_start = 0
         if resume is None:
             self.session_id = sessions.create()
@@ -91,6 +95,9 @@ class Conversation:
         skill_request = parse_skills_command(command)
         if skill_request is not None and self._skills is not None:
             return partial(manage_skills, self._skills, skill_request)
+        schedule_request = parse_schedule_command(command)
+        if schedule_request is not None and self._scheduler is not None:
+            return partial(manage_schedule, self._scheduler, schedule_request)
         return None
 
     def _manage_graph(self, arguments: str) -> str:
