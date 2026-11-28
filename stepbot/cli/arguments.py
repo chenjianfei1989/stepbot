@@ -23,6 +23,7 @@ def parse_args() -> argparse.Namespace:
         help="列出已保存的凭据名称，或录入模型密钥和 MySQL 密码",
     )
     mode.add_argument("--tui", action="store_true", help="打开支持多行编辑和历史浏览的终端界面")
+    mode.add_argument("--worker", action="store_true", help="常驻处理重复提醒与后台任务，无需对话输入")
     mode.add_argument(
         "--diagnose", nargs="?", const="recent", metavar="ID",
         help="查看最近的运行日志，或按事件、追踪、会话、任务 ID 查询",
@@ -49,4 +50,6 @@ def parse_args() -> argparse.Namespace:
             parser.error("--transcribe 不能和 --resume 一起使用")
         if args.diagnose is not None:
             parser.error("--diagnose 不能和 --resume 一起使用")
+        if args.worker:
+            parser.error("--worker 不能和 --resume 一起使用")
     return args

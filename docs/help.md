@@ -369,6 +369,14 @@ $env:STEPBOT_RABBITMQ_TEST_URL = 'amqp://guest:guest@127.0.0.1:5672/%2F'
 uv run --extra rabbitmq python -m unittest discover -s tests -p test_rabbit_tasks.py
 ```
 
+### 启动本地常驻进程
+
+从平时启动 StepBot 的工作目录运行 `uv run python main.py --worker`。终端会显示启动提示，随后持续处理 MySQL 中的重复提醒、当前模型配置下的后台任务，以及配置启用的扩展后台服务。常驻模式无需输入对话，也不会创建聊天会话。
+
+可以先在普通 StepBot 对话中输入 `/schedule every 10 常驻模式演示`，记下返回的计划 ID，然后输入 `/exit`。启动常驻进程并等待十几秒，在同一工作目录打开另一个终端启动普通 StepBot，用 `/schedule show R1` 查看已记录的触发次数，把 `R1` 换成实际 ID。对话中提交的后台任务也能由同工作目录、同模型配置的常驻进程领取。一次性 `/schedule add` 提醒只在创建它的进程内有效。
+
+在常驻终端按 Ctrl+C，等待出现「常驻进程已停止」。程序会停止领取新任务，等待当前任务写入结果，再关闭扩展服务。排队任务仍留在 MySQL 中。Linux/macOS 的 SIGTERM 和 Windows 的 Ctrl+Break 也可请求正常退出。
+
 ## 委派给专用 Agent
 
 在项目的 `.env` 加入以下设置，重启 StepBot。两项设置分别控制是否允许委派，以及是否允许计算器运行。

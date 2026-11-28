@@ -229,6 +229,29 @@ class TaskQueueTests(unittest.TestCase):
         self.assertIn("最近一次派发失败：连接暂时不可用。", info)
         dispatch_error.assert_called_once_with()
 
+    def test_stop_requeues_claim_that_arrives_during_shutdown(self) -> None:
+        claiming = Event()
+        release = Event()
+        identifier = self.store.add("default", "退出时仍在领取的任务")
+        model = Mock()
+
+        def claim(profile):
+            claiming.set()
+            if not release.wait(5):
+                return None
+            return self.store.claim(profile)
+
+        queue = TaskQueue(self.store, model, "default", claim_task=claim)
+        with queue.running():
+            try:
+                self.assertTrue(claiming.wait(5))
+                queue.request_stop()
+            finally:
+                release.set()
+        model.stream_reply.assert_not_called()
+        self.assertEqual(self.store.get(identifier).state, "queued")
+        self.assertEqual(self.store.claim("default").id, identifier)
+
     def test_waiting_model_keeps_its_claim_through_heartbeat(self) -> None:
         waiting = Event()
         release = Event()

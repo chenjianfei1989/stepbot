@@ -23,6 +23,16 @@ from .admin import run_configuration, run_credentials
 from .arguments import parse_args
 from .diagnostics import run_diagnostics
 from .terminal import read_once_question, run_interactive, run_once
+from .worker_mode import run_worker
+
+
+def _load_background_jobs(
+    sessions: SessionStore, model: ModelClient, profile: str,
+) -> tuple[RecurringScheduler, TaskQueue]:
+    """让交互入口和常驻模式使用相同的 MySQL 记录和队列配置。"""
+    recurring = RecurringScheduler(RecurringStore(sessions.cursor, workspace.WORKSPACE_ROOT))
+    store = TaskStore(sessions.cursor, workspace.WORKSPACE_ROOT)
+    return recurring, TaskQueue(store, model, profile, claim_task=load_task_dispatch(store))
 
 
 def main() -> int:
@@ -54,6 +64,11 @@ def main() -> int:
             return 130
 
     try:
+        if args.worker:
+            model = ModelClient.from_env(args.profile)
+            recurring, task_queue = _load_background_jobs(SessionStore(), model, args.profile)
+            return run_worker(workspace.WORKSPACE_ROOT, recurring, task_queue)
+
         prompt_sections = load_prompt_pack(workspace.WORKSPACE_ROOT)
         model = ModelClient.from_env(args.profile)
         tools = ToolRegistry.from_env(args.profile)
@@ -62,14 +77,9 @@ def main() -> int:
         documents = DocumentIndex(sessions.cursor, workspace.WORKSPACE_ROOT)
         graph = GraphStore(sessions.cursor, workspace.WORKSPACE_ROOT)
         scheduler = Scheduler()
-        recurring = (
-            RecurringScheduler(RecurringStore(sessions.cursor, workspace.WORKSPACE_ROOT))
-            if question is None else None
-        )
-        task_queue = None
+        recurring = task_queue = None
         if question is None:
-            task_store = TaskStore(sessions.cursor, workspace.WORKSPACE_ROOT)
-            task_queue = TaskQueue(task_store, model, args.profile, claim_task=load_task_dispatch(task_store))
+            recurring, task_queue = _load_background_jobs(sessions, model, args.profile)
         conversation = Conversation(
             model, sessions, args.resume, tools, memories=memories, documents=documents, graph=graph,
             skills=LocalSkills(workspace.WORKSPACE_ROOT),
@@ -88,7 +98,7 @@ def main() -> int:
                     return 0
                 return run_interactive(conversation, resumed=args.resume is not None)
     except (ConfigError, ModelError, SessionError) as error:
-        print(f"StepBot：{error}", file=sys.stdout if question is None else sys.stderr)
+        print(f"StepBot：{error}", file=sys.stderr if args.worker or question is not None else sys.stdout)
         return 1
     except KeyboardInterrupt:
         return 130

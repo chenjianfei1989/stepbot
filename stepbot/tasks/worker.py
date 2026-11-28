@@ -41,9 +41,13 @@ class TaskQueue:
         try:
             yield
         finally:
-            self._stop.set()
-            self._wake.set()
+            self.request_stop()
             worker.join()
+
+    def request_stop(self) -> None:
+        """唤醒工作线程并停止领取新任务。"""
+        self._stop.set()
+        self._wake.set()
 
     def submit(self, prompt: str) -> int:
         if not prompt or len(prompt) > _MAX_PROMPT_CHARS:
@@ -73,8 +77,10 @@ class TaskQueue:
             raise SessionError(f"后台任务 T{identifier} 已结束，无法取消。")
 
     def _work(self) -> None:
-        while not self._stop.is_set():
+        while True:
             self._wake.clear()
+            if self._stop.is_set():
+                return
             try:
                 claimed = self._claim_task(self._profile)
             except SessionError as error:
@@ -82,6 +88,15 @@ class TaskQueue:
                 claimed = None
             else:
                 self.dispatch_error = None
+            if self._stop.is_set():
+                # 停止请求可能在 MySQL 或 RabbitMQ 返回领取结果之前到达。
+                if claimed is not None:
+                    try:
+                        self.store.requeue(claimed)
+                    except SessionError:
+                        # 无法更新时保留原租约，到期后由下一个进程恢复。
+                        pass
+                return
             if claimed is None:
                 self._wake.wait(_POLL_SECONDS)
                 continue

@@ -188,6 +188,14 @@ class TaskStore:
             )
             return cursor.rowcount == 1
 
+    def requeue(self, task: ClaimedTask) -> None:
+        """退出时释放已领取但尚未开始的任务，保留版本和问题。"""
+        with self._cursor() as cursor:
+            cursor.execute(
+                "UPDATE stepbot_background_tasks SET state = 'queued', receiving = 0, lease_until = NULL "
+                f"WHERE {_ACTIVE_CLAIM}", (self._workspace, task.id, task.revision),
+            )
+
     def renew_lease(self, task: ClaimedTask) -> bool:
         """仅允许仍持有有效租约的线程延长截止时间。"""
         with self._cursor() as cursor:

@@ -31,9 +31,13 @@ class RecurringScheduler:
         try:
             yield
         finally:
-            self._stop.set()
-            self._wake.set()
+            self.request_stop()
             worker.join()
+
+    def request_stop(self) -> None:
+        """停止检查新提醒并唤醒等待中的线程。"""
+        self._stop.set()
+        self._wake.set()
 
     def add(self, kind: RecurrenceKind, expression: str, message: str) -> RecurringReminder:
         if not message.strip():
