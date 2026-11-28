@@ -16,7 +16,7 @@ PowerShell 中运行凭据命令时，`main()` 在进入聊天模式前处理录
 
 | 阅读顺序 | 关注的位置 | 源码 |
 | --- | --- | --- |
-| 1 | `_manage_credentials()` 隐藏输入、校验和分流 | [main.py](../../../main.py) |
+| 1 | `_manage_credentials()` 隐藏输入、校验和分流 | [admin.py](../../../stepbot/cli/admin.py) |
 | 2 | `read_settings()` 和 `model_config_names()` | [config.py](../../../stepbot/config.py) |
 | 3 | `_protect()`、`save_credential()`、`list_credentials()` | [credentials.py](../../../stepbot/credentials.py) |
 | 4 | 模型请求和 MySQL 连接如何使用凭据 | [model.py](../../../stepbot/model.py) · [session.py](../../../stepbot/session.py) |

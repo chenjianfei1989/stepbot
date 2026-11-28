@@ -18,7 +18,7 @@
 | --- | --- | --- |
 | 1 | read_settings()，看配置覆盖顺序 | [config.py](../../../stepbot/config.py) |
 | 2 | ModelClient.from_env() 和 stream_reply()，看客户端怎样准备并发送请求 | [model.py](../../../stepbot/model.py) |
-| 3 | main()，看模型或配置错误怎样回到终端 | [main.py](../../../main.py) |
+| 3 | main()，看模型或配置错误怎样回到终端 | [app.py](../../../stepbot/cli/app.py) |
 
 ## 核心代码逐段讲解
 

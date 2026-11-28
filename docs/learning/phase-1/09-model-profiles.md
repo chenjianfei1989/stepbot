@@ -18,7 +18,7 @@
 | --- | --- | --- |
 | 1 | model_config_names()，看配置名前缀的生成 | [config.py](../../../stepbot/config.py) |
 | 2 | .env 到模型实例的读取见 ModelClient.from_env() | [model.py](../../../stepbot/model.py) |
-| 3 | main()，看 --profile 如何传给向导和模型 | [main.py](../../../main.py) |
+| 3 | main()，看 --profile 如何传给向导和模型 | [app.py](../../../stepbot/cli/app.py) |
 | 4 | 示例文件中的 work 配置 | [.env.example](../../../.env.example) |
 
 ## 核心代码逐段讲解
@@ -43,7 +43,7 @@ def model_config_names(profile: str) -> tuple[str, str, str]:
 
 ### 2. 按选定的配置创建模型
 
-当前源码 [main.py](../../../main.py)
+当前源码 [app.py](../../../stepbot/cli/app.py)
 
 ```python
 model = ModelClient.from_env(args.profile)

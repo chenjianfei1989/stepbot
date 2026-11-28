@@ -101,7 +101,7 @@ python main.py --credentials list
 
 | 阅读顺序 | 核心位置 | 值得关注的代码 |
 | --- | --- | --- |
-| 1 | [terminal.py](../stepbot/cli/terminal.py)、[tui.py](../stepbot/cli/tui.py)、[main.py](../main.py) | `_show_reply()` 和 `_ask_model()` 把后台确认请求交给前台。凭据管理从 `_manage_credentials()` 进入。 |
+| 1 | [terminal.py](../stepbot/cli/terminal.py)、[tui.py](../stepbot/cli/tui.py)、[admin.py](../stepbot/cli/admin.py) | `_show_reply()` 和 `_ask_model()` 把后台确认请求交给前台。凭据管理从 `_manage_credentials()` 进入。 |
 | 2 | [chat.py](../stepbot/chat.py) | `Conversation.answer()` 协调模型、工具和保存。内部的 `reserve_calls()` 用 `nonlocal` 更新同一轮的调用计数。 |
 | 3 | [config.py](../stepbot/config.py)、[credentials.py](../stepbot/credentials.py) | `read_settings()` 处理读取顺序，凭据模块调用 DPAPI 加解密。 |
 | 4 | [registry.py](../stepbot/tools/registry.py) · [types.py](../stepbot/tools/types.py) | `ToolRegistry.run()` 校验工具和参数。需要具体预览的工具通过 `ToolProposal` 和确认回调拿到用户决定。 |

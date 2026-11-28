@@ -1,0 +1,65 @@
+"""选择命令行运行模式，并准备对话所需的组件。"""
+
+import sys
+
+from ..chat import Conversation
+from ..config import ConfigError
+from ..knowledge.graph import GraphStore
+from ..knowledge.memory import MemoryStore
+from ..knowledge.retrieval.index import DocumentIndex
+from ..model import ModelClient, ModelError
+from ..session import SessionError, SessionStore
+from ..tools import ToolRegistry, workspace
+from .admin import run_configuration, run_credentials
+from .arguments import parse_args
+from .terminal import read_once_question, run_interactive, run_once
+
+
+def main() -> int:
+    """准备所需资源，然后进入用户选择的启动模式。"""
+    args = parse_args()
+    if args.credentials:
+        return run_credentials(args.credentials, args.profile)
+    if args.configure:
+        return run_configuration(args.profile)
+    if args.browser:
+        from ..browser.browser_demo import run_browser_demo
+
+        return run_browser_demo(args.browser)
+    if args.transcribe is not None:
+        from ..audio import DEFAULT_MODEL_DIR, run_transcription
+
+        return run_transcription(args.transcribe, args.audio_model or DEFAULT_MODEL_DIR)
+
+    question: str | None = args.once
+    if question is not None:
+        try:
+            question = read_once_question(question)
+        except ConfigError as error:
+            print(f"StepBot：{error}", file=sys.stderr)
+            return 2
+        except KeyboardInterrupt:
+            return 130
+
+    try:
+        model = ModelClient.from_env(args.profile)
+        tools = ToolRegistry.from_env(args.profile)
+        sessions = SessionStore()
+        memories = MemoryStore(sessions.cursor)
+        documents = DocumentIndex(sessions.cursor, workspace.WORKSPACE_ROOT)
+        graph = GraphStore(sessions.cursor, workspace.WORKSPACE_ROOT)
+        conversation = Conversation(
+            model, sessions, args.resume, tools, memories=memories, documents=documents, graph=graph,
+        )
+    except (ConfigError, ModelError, SessionError) as error:
+        print(f"StepBot：{error}", file=sys.stdout if question is None else sys.stderr)
+        return 1
+
+    if question is not None:
+        return run_once(conversation, question, tools_enabled=tools.enabled)
+    if args.tui:
+        from .tui import ChatApp
+
+        ChatApp(conversation, args.profile).run()
+        return 0
+    return run_interactive(conversation, resumed=args.resume is not None)

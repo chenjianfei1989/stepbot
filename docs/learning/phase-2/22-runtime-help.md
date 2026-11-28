@@ -18,7 +18,7 @@
 | --- | --- | --- |
 | 1 | ToolRegistry.from_env()、_get_settings()、_help_documents() | [registry.py](../../../stepbot/tools/registry.py) · [help_tools.py](../../../stepbot/tools/help_tools.py) |
 | 2 | model_config_names() 与 read_settings() | [config.py](../../../stepbot/config.py) |
-| 3 | main() 的 profile 参数如何传入工具 | [main.py](../../../main.py) |
+| 3 | main() 的 profile 参数如何传入工具 | [app.py](../../../stepbot/cli/app.py) |
 | 4 | 自带工具帮助文档 | [help.md](../../../docs/help.md) |
 
 ## 核心代码逐段讲解

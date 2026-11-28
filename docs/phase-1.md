@@ -93,7 +93,10 @@ uv run python main.py --profile work
 
 | 模块 | 职责 |
 | --- | --- |
-| [main.py](../main.py) | 解析参数，初始化会话依赖并选择启动模式。 |
+| [main.py](../main.py) | 命令行启动脚本。 |
+| [arguments.py](../stepbot/cli/arguments.py) | 定义命令行参数并检查组合。 |
+| [app.py](../stepbot/cli/app.py) | 选择启动模式并初始化会话依赖。 |
+| [admin.py](../stepbot/cli/admin.py) | 运行配置向导和凭据管理命令。 |
 | [terminal.py](../stepbot/cli/terminal.py) | 处理普通终端输入、流式回复、工具确认和单次问答。 |
 | [chat.py](../stepbot/chat.py) | 管理会话上下文，协调模型回复、中止和保存。 |
 | [model.py](../stepbot/model.py) | 加载模型配置、调用模型接口、解析流式回复。 |

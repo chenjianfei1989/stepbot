@@ -16,7 +16,7 @@
 
 | 阅读顺序 | 关注的位置 | 源码 |
 | --- | --- | --- |
-| 1 | `main()` 选择启动模式，`run_interactive()` 处理聊天命令和退出 | [main.py](../../../main.py) · [terminal.py](../../../stepbot/cli/terminal.py) |
+| 1 | `main()` 选择启动模式，`run_interactive()` 处理聊天命令和退出 | [app.py](../../../stepbot/cli/app.py) · [terminal.py](../../../stepbot/cli/terminal.py) |
 
 ## 核心代码逐段讲解
 
