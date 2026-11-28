@@ -7,6 +7,8 @@ from functools import partial
 from threading import Event, Lock
 from time import sleep
 
+from .graph import GraphStore
+from .graph_commands import manage_graph, parse_graph_command
 from .memory import MemoryStore, manage_memories, parse_memory_command
 from .model import ChatMessage, ModelClient, ModelError, ModelMessage, SystemMessage, ToolCall
 from .retrieval.commands import manage_documents, parse_document_command
@@ -85,12 +87,14 @@ class Conversation:
     def __init__(
         self, model: ModelClient, sessions: SessionStore, resume: str | None, tools: ToolRegistry,
         *, memories: MemoryStore | None = None, documents: DocumentIndex | None = None,
+        graph: GraphStore | None = None,
     ) -> None:
         self._model = model
         self._sessions = sessions
         self._tools = tools
         self._memories = memories
         self._documents = documents
+        self._graph = graph
         self._context_start = 0
         if resume is None:
             self.session_id = sessions.create()
@@ -123,14 +127,22 @@ class Conversation:
         return manage_memories(self._memories, arguments)
 
     def local_data_command(self, command: str) -> Callable[[], str] | None:
-        """识别在本地执行的记忆或索引管理命令，交给终端安排执行。"""
+        """识别在本地执行的管理命令，交给终端安排执行。"""
         memory_request = parse_memory_command(command)
         if memory_request is not None:
             return partial(self.memory_command, *memory_request)
         document_request = parse_document_command(command)
         if document_request is not None and document_request[0] != "ask":
             return partial(self._manage_documents, *document_request)
+        graph_request = parse_graph_command(command)
+        if graph_request is not None:
+            return partial(self._manage_graph, graph_request)
         return None
+
+    def _manage_graph(self, arguments: str) -> str:
+        if self._graph is None:
+            raise SessionError("关系图谱尚未初始化。")
+        return manage_graph(self._graph, arguments)
 
     def _manage_documents(self, action: str, argument: str) -> str:
         return manage_documents(self._document_index(), action, argument)

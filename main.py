@@ -8,6 +8,7 @@ from threading import Thread
 from stepbot.chat import Conversation, TurnCancelled, TurnControl, ToolApproval
 from stepbot.config import DEFAULT_PROFILE, ConfigError, configure, model_config_names
 from stepbot.credentials import CredentialError, DB_PASSWORD_SETTING, list_credentials, save_credential
+from stepbot.graph import GraphStore
 from stepbot.memory import MemoryStore
 from stepbot.model import ModelClient, ModelError
 from stepbot.retrieval.index import DocumentIndex
@@ -197,6 +198,7 @@ def _run_interactive(conversation: Conversation, *, resumed: bool) -> int:
     print("输入 /history 查看历史大小，输入 /trim N 保留最近 N 轮上下文。")
     print("输入 /remember 偏好内容保存长期记忆，输入 /memory 查看或管理。")
     print("输入 /docs 查看文档索引，使用 /docs ask 问题查询已导入的资料。")
+    print("输入 /graph 查看关系图谱命令。")
     print(f"StepBot：{conversation.tool_status}")
     print(f"StepBot：{status} ID：{conversation.session_id}")
 
@@ -257,7 +259,10 @@ def main() -> int:
         sessions = SessionStore()
         memories = MemoryStore(sessions.cursor)
         documents = DocumentIndex(sessions.cursor, workspace.WORKSPACE_ROOT)
-        conversation = Conversation(model, sessions, args.resume, tools, memories=memories, documents=documents)
+        graph = GraphStore(sessions.cursor, workspace.WORKSPACE_ROOT)
+        conversation = Conversation(
+            model, sessions, args.resume, tools, memories=memories, documents=documents, graph=graph,
+        )
     except (ConfigError, ModelError, SessionError) as error:
         print(f"StepBot：{error}", file=sys.stdout if question is None else sys.stderr)
         return 1
