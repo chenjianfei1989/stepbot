@@ -1,6 +1,6 @@
 """在独立线程中执行后台问答，并将结果写回任务记录。"""
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import closing, contextmanager
 from threading import Event, Thread
 
@@ -19,12 +19,17 @@ class _TaskSuperseded(Exception):
 
 
 class TaskQueue:
-    def __init__(self, store: TaskStore, model: ModelClient, profile: str) -> None:
+    def __init__(
+        self, store: TaskStore, model: ModelClient, profile: str,
+        *, claim_task: Callable[[str], ClaimedTask | None] | None = None,
+    ) -> None:
         self.store = store
         self._model = model
         self._profile = profile.lower()
+        self._claim_task = store.claim if claim_task is None else claim_task
         self._wake = Event()
         self._stop = Event()
+        self.dispatch_error: str | None = None
 
     @contextmanager
     def running(self) -> Iterator[None]:
@@ -66,9 +71,12 @@ class TaskQueue:
         while not self._stop.is_set():
             self._wake.clear()
             try:
-                claimed = self.store.claim(self._profile)
-            except SessionError:
+                claimed = self._claim_task(self._profile)
+            except SessionError as error:
+                self.dispatch_error = str(error)
                 claimed = None
+            else:
+                self.dispatch_error = None
             if claimed is None:
                 self._wake.wait(_POLL_SECONDS)
                 continue

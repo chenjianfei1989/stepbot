@@ -15,6 +15,7 @@ from ..scheduling.scheduler import Scheduler
 from ..scheduling.store import RecurringStore
 from ..session import SessionError, SessionStore
 from ..skills.local import LocalSkills
+from ..tasks.dispatch import load_task_dispatch
 from ..tasks.store import TaskStore
 from ..tasks.worker import TaskQueue
 from ..tools import ToolRegistry, workspace
@@ -62,10 +63,10 @@ def main() -> int:
             RecurringScheduler(RecurringStore(sessions.cursor, workspace.WORKSPACE_ROOT))
             if question is None else None
         )
-        task_queue = (
-            TaskQueue(TaskStore(sessions.cursor, workspace.WORKSPACE_ROOT), model, args.profile)
-            if question is None else None
-        )
+        task_queue = None
+        if question is None:
+            task_store = TaskStore(sessions.cursor, workspace.WORKSPACE_ROOT)
+            task_queue = TaskQueue(task_store, model, args.profile, claim_task=load_task_dispatch(task_store))
         conversation = Conversation(
             model, sessions, args.resume, tools, memories=memories, documents=documents, graph=graph,
             skills=LocalSkills(workspace.WORKSPACE_ROOT),

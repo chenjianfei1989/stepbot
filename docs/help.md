@@ -336,6 +336,26 @@ cron 表达式的五个字段依次是分钟、小时、日、月和星期，按
 
 正常输入 `/exit` 会等待当前正在执行的任务保存结果。进程被强制关闭后，任务可能暂时仍显示「运行中」。后台线程每 5 秒续租，租约在最后一次续租后 45 秒到期，之后运行中的 StepBot 会重新领取。重新生成会发送原问题和已保存的补充说明，已经收到但还未保存的回复片段会丢弃。这种情况下，同一个问题可能再次发送给模型。
 
+### 切换为 RabbitMQ 派发
+
+默认使用 MySQL 队列，直接运行 `uv run python main.py` 即可。使用 RabbitMQ 时，先启动 RabbitMQ，给 StepBot 配置可声明、发布和读取队列的账号。以下地址使用本机 RabbitMQ 的默认测试账号，将它们填入项目的 `.env`，并运行 `uv run --extra rabbitmq python main.py`。[RabbitMQ 安装指南](https://www.rabbitmq.com/docs/install-windows-manual)
+
+```dotenv
+STEPBOT_TASK_BACKEND=rabbitmq
+STEPBOT_RABBITMQ_URL=amqp://guest:guest@127.0.0.1:5672/%2F
+```
+
+在两种模式下都可试同一个命令 `/tasks submit 用一句话说明 Python 生成器的作用`，再把返回的 ID 填到 `/tasks show T1`。RabbitMQ 消息只包含任务编号和版本。工作区及模型配置各有独立的队列，问题、进度和最终回复继续保存在 MySQL。若多个数据库实例共用同一个 RabbitMQ，请分别配置其虚拟主机。
+
+RabbitMQ 暂时离线时，新任务会保存在 MySQL 中等待派发，`/tasks list` 会报告最近一次派发失败。连接恢复后会继续派发。将 `STEPBOT_TASK_BACKEND` 改回 `mysql` 并重启，即可用默认队列继续处理已有任务。
+
+也可以在 PowerShell 运行下列集成测试。测试用同一个问题验证两个后端，通过模拟模型生成可比较的回复。RabbitMQ 账号需要能删除测试创建的临时队列。
+
+```powershell
+$env:STEPBOT_RABBITMQ_TEST_URL = 'amqp://guest:guest@127.0.0.1:5672/%2F'
+uv run --extra rabbitmq python -m unittest discover -s tests -p test_rabbit_tasks.py
+```
+
 ## 委派给专用 Agent
 
 在项目的 `.env` 加入以下设置，重启 StepBot。两项设置分别控制是否允许委派，以及是否允许计算器运行。

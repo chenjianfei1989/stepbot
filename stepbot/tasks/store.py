@@ -42,6 +42,14 @@ class ClaimedTask:
     prompt: str
 
 
+@dataclass(frozen=True)
+class TaskTicket:
+    """派发只使用任务编号和版本，问题正文留在 MySQL。"""
+
+    id: int
+    revision: int
+
+
 class TaskStore:
     """查询按工作区隔离，后台线程只领取当前配置的任务。"""
 
@@ -115,13 +123,36 @@ class TaskStore:
             raise SessionError(f"找不到后台任务 T{identifier}。")
         return Task(*row)
 
-    def claim(self, profile: str) -> ClaimedTask | None:
-        """领取排队或租约过期的任务，每次领取签发新版本。"""
+    def route(self, profile: str) -> str:
+        """为每个工作区和模型配置生成固定的队列名称。"""
+        scope = sha256(self._workspace + profile.encode("utf-8")).hexdigest()
+        return f"stepbot.tasks.{scope}"
+
+    def pending(self, profile: str) -> TaskTicket | None:
+        """查询下一项待派发的任务，保持原有任务状态。"""
         with self._cursor() as cursor:
             cursor.execute(
-                "SELECT id, revision, prompt FROM stepbot_background_tasks "
+                "SELECT id, revision FROM stepbot_background_tasks "
                 f"WHERE workspace_key = %s AND profile = %s AND {_CLAIMABLE} ORDER BY id LIMIT 1",
                 (self._workspace, profile),
+            )
+            row = cursor.fetchone()
+        return TaskTicket(*row) if row is not None else None
+
+    def claim(self, profile: str, ticket: TaskTicket | None = None) -> ClaimedTask | None:
+        """领取排队或租约过期的任务，每次领取签发新版本。"""
+        with self._cursor() as cursor:
+            query = (
+                "SELECT id, revision, prompt FROM stepbot_background_tasks "
+                f"WHERE workspace_key = %s AND profile = %s AND {_CLAIMABLE}"
+            )
+            parameters = (self._workspace, profile)
+            if ticket is not None:
+                # RabbitMQ 重投旧版本时，只检查消息指定的记录。
+                query += " AND id = %s AND revision = %s"
+                parameters += (ticket.id, ticket.revision)
+            cursor.execute(
+                query + " ORDER BY id LIMIT 1", parameters,
             )
             row = cursor.fetchone()
             if row is None:

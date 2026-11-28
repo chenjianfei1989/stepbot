@@ -206,6 +206,18 @@ class TaskQueueTests(unittest.TestCase):
         self.assertEqual(other.get(finished).outcome, "保存的结果")
         self.assertIsNone(other.claim("default"))
 
+    def test_ticket_respects_workspace_profile_and_revision(self) -> None:
+        identifier = self.store.add("default", "派发测试")
+        before_append = self.store.pending("default")
+        self.assertTrue(self.store.append(identifier, "补充", 100))
+        current = self.store.pending("default")
+        other = TaskStore(self.open_cursor, self.workspace / "other")
+        self.assertIsNone(other.claim("default", current))
+        self.assertIsNone(self.store.claim("other-profile", current))
+        self.assertIsNone(self.store.claim("default", before_append))
+        self.assertEqual(self.store.claim("default", current).id, identifier)
+        self.assertIsNone(self.store.claim("default", current))
+
     def test_waiting_model_keeps_its_claim_through_heartbeat(self) -> None:
         waiting = Event()
         release = Event()
