@@ -77,14 +77,14 @@ StepBot 用 Python 自行实现核心逻辑，通过命令行交互。本计划�
 
 ## 第六阶段 · 定时任务、后台任务与多 Agent
 
-- [x] **47** 支持一次性定时任务。通过 `/schedule` 创建、查看和取消本地提醒，到期后可查看完成时间和提醒内容。记录保留在当前进程中。
-- [x] **48** 支持重复调度。创建固定间隔和五字段 UTC cron 计划，在 MySQL 保存，重启后恢复触发并可查询最近结果。
-- [x] **49** 支持持久化后台任务队列。用 `/tasks submit` 将独立问答写入 MySQL，后台线程生成回复时可以继续对话。用 `/tasks list` 和 `/tasks show` 查询状态、进度和结果。
-- [x] **50** 支持后台任务控制。用 `/tasks append` 追加说明并重新排队，用 `/tasks cancel` 取消排队或运行中的任务。旧请求的回复无法覆盖更新后的任务状态。
-- [x] **51** 支持任务中断后的恢复。后台线程定期延长 MySQL 中的任务租约。重启后可重新领取租约已过期的任务，保留原 ID、补充说明和已完成任务的结果。
-- [x] **52** 支持专用 Agent 和任务委派。从 `agents.toml` 为专用 Agent 选择模型配置、提示词包和工具。主 Agent 通过 `delegate_task` 交付一项子任务，再根据返回结果回答用户。
-- [x] **53** 支持多 Agent 并行协作。用 `delegate_tasks` 同时委派两项子任务，分别显示状态及结果，单项失败时仍将另一项结果交回主 Agent。
-- [ ] **54** 支持替换后台队列。已实现 MySQL 与 RabbitMQ 派发切换，并验证消息确认、重复票据和派发重试。待用实际 RabbitMQ 和 MySQL 运行同一条测试任务，见[集成测试命令](docs/help.md#切换为-rabbitmq-派发)。
+- [x] [**47**](docs/learning/phase-6/47-one-time-reminders.md) 支持一次性定时任务。通过 `/schedule` 创建、查看和取消本地提醒，到期后可查看完成时间和提醒内容。记录保留在当前进程中。
+- [x] [**48**](docs/learning/phase-6/48-recurring-reminders.md) 支持重复调度。创建固定间隔和五字段 UTC cron 计划，在 MySQL 保存，重启后恢复触发并可查询最近结果。
+- [x] [**49**](docs/learning/phase-6/49-background-task-queue.md) 支持持久化后台任务队列。用 `/tasks submit` 将独立问答写入 MySQL，后台线程生成回复时可以继续对话。用 `/tasks list` 和 `/tasks show` 查询状态、进度和结果。
+- [x] [**50**](docs/learning/phase-6/50-background-task-controls.md) 支持后台任务控制。用 `/tasks append` 追加说明并重新排队，用 `/tasks cancel` 取消排队或运行中的任务。旧请求的回复无法覆盖更新后的任务状态。
+- [x] [**51**](docs/learning/phase-6/51-task-recovery.md) 支持任务中断后的恢复。后台线程定期延长 MySQL 中的任务租约。重启后可重新领取租约已过期的任务，保留原 ID、补充说明和已完成任务的结果。
+- [x] [**52**](docs/learning/phase-6/52-specialist-delegation.md) 支持专用 Agent 和任务委派。从 `agents.toml` 为专用 Agent 选择模型配置、提示词包和工具。主 Agent 通过 `delegate_task` 交付一项子任务，再根据返回结果回答用户。
+- [x] [**53**](docs/learning/phase-6/53-parallel-delegation.md) 支持多 Agent 并行协作。用 `delegate_tasks` 同时委派两项子任务，分别显示状态及结果，单项失败时仍将另一项结果交回主 Agent。
+- [ ] [**54**](docs/learning/phase-6/54-rabbitmq-dispatch.md) 支持替换后台队列。已实现 MySQL 与 RabbitMQ 派发切换，并验证消息确认、重复票据和派发重试。待用实际 RabbitMQ 和 MySQL 运行同一条测试任务，见[集成测试命令](docs/help.md#切换为-rabbitmq-派发)。
 
 ## 第七阶段 · 本地运行与维护
 

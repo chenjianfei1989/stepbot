@@ -1,6 +1,6 @@
-# StepBot 前五阶段学习资料
+# StepBot 前六阶段学习资料
 
-这一组资料适合熟悉 Java、正在上手 Python 的开发者。第一阶段用命令行把模型、会话和 MySQL 串起来，第二阶段加入工具调用与文件操作，第三阶段加入权限、凭据、进程执行和外部内容检查，第四阶段加入记忆、检索、浏览器和音频，第五阶段加入 Skills、提示词包、MCP 和 Python 扩展。每节都可以独立阅读，也可以按下面的顺序跟做。
+这一组资料适合熟悉 Java、正在上手 Python 的开发者。第一阶段用命令行把模型、会话和 MySQL 串起来，第二阶段加入工具调用与文件操作，第三阶段加入权限、凭据、进程执行和外部内容检查，第四阶段加入记忆、检索、浏览器和音频，第五阶段加入 Skills、提示词包、MCP 和 Python 扩展，第六阶段加入定时提醒、后台问答队列和多 Agent 协作。每节都可以独立阅读，也可以按下面的顺序跟做。
 
 建议先用 StepBot 跑出效果，再按每节的源码链接追踪调用过程，最后做动手练习。示例命令从项目根目录运行。需要实际模型和数据库的练习先完成项目配置。文件操作使用临时测试文件。课程以当前代码解释实现，文末的提交号可用来回看功能第一次落地时的写法。
 
@@ -73,3 +73,16 @@
 46. [随 StepBot 启停扩展后台服务](phase-5/46-extension-background-services.md)
 
 倒序复习第五阶段时，从第 46 节后台服务开始，逐节回到第 39 节本地 Skills。
+
+## 第六阶段 · 定时任务、后台任务与多 Agent
+
+47. [创建一次性定时提醒](phase-6/47-one-time-reminders.md)
+48. [在 MySQL 保存重复提醒](phase-6/48-recurring-reminders.md)
+49. [持久化后台问答队列](phase-6/49-background-task-queue.md)
+50. [追加后台任务说明和取消任务](phase-6/50-background-task-controls.md)
+51. [用租约恢复中断的后台任务](phase-6/51-task-recovery.md)
+52. [把任务委派给专用 Agent](phase-6/52-specialist-delegation.md)
+53. [并行委派两项子任务](phase-6/53-parallel-delegation.md)
+54. [将后台任务派发切换到 RabbitMQ](phase-6/54-rabbitmq-dispatch.md)
+
+倒序复习时，从第 54 节派发切换开始，逐节回到第 47 节一次性提醒。第 54 节的模拟练习可以本地运行，实际 RabbitMQ 联调状态见 [开发计划](../../PLAN.md)。
