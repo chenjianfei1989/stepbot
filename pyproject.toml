@@ -16,3 +16,6 @@ audio = [
     # faster-whisper 1.2.1 仍使用 PyAV 19 已移除的解码参数。
     "av<19",
 ]
+mcp = [
+    "mcp>=1.20,<2",
+]

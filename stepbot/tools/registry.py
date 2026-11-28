@@ -11,6 +11,7 @@ from ..config import (
     DATETIME_SETTING,
     DEFAULT_PROFILE,
     HELP_TOOLS_SETTING,
+    LOCAL_MCP_SETTING,
     MANAGE_FILES_SETTING,
     PATCH_FILE_SETTING,
     PYTHON_SETTING,
@@ -161,6 +162,15 @@ class ToolRegistry:
             if permission == "ask":
                 ask_tools.update(tool.name for tool in group)
 
+        local_mcp_permission = parse_tool_permission(LOCAL_MCP_SETTING, settings[LOCAL_MCP_SETTING])
+        if local_mcp_permission != "deny":
+            from ..mcp.local import discover_local_tools
+
+            local_tools = discover_local_tools()
+            tools.extend(local_tools)
+            if local_mcp_permission == "ask":
+                ask_tools.update(tool.name for tool in local_tools)
+
         script_permission = parse_tool_permission(TOOL_SCRIPT_SETTING, settings[TOOL_SCRIPT_SETTING])
         registry = cls(*tools, ask_tools=frozenset(ask_tools), script_permission=script_permission)
         if settings_tool in tools:
@@ -210,6 +220,7 @@ class ToolRegistry:
             (RUN_SHELL.name, "Shell 测试"),
             (RUN_PYTHON.name, "Python 执行"),
             (RUN_SCRIPT_NAME, "组合工具脚本"),
+            ("mcp_local_word_count", "本地 MCP"),
         )
         states = []
         for name, label in labels:
