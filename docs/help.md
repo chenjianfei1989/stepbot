@@ -377,6 +377,8 @@ uv run --extra rabbitmq python -m unittest discover -s tests -p test_rabbit_task
 
 在常驻终端按 Ctrl+C，等待出现「常驻进程已停止」。程序会停止领取新任务，等待当前任务写入结果，再关闭扩展服务。排队任务仍留在 MySQL 中。Linux/macOS 的 SIGTERM 和 Windows 的 Ctrl+Break 也可请求正常退出。
 
+用 Docker 启动终端对话或常驻进程时，可沿用宿主机的 MySQL，并挂载配置与日志目录。[容器部署](container.md)
+
 ## 委派给专用 Agent
 
 在项目的 `.env` 加入以下设置，重启 StepBot。两项设置分别控制是否允许委派，以及是否允许计算器运行。

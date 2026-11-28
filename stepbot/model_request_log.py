@@ -2,10 +2,10 @@
 
 import json
 from datetime import datetime, timezone
-from pathlib import Path
+from .paths import LOG_DIR
 
 
-MODEL_REQUEST_LOG = Path(__file__).resolve().parents[1] / ".stepbot-logs" / "model-requests.jsonl"
+MODEL_REQUEST_LOG = LOG_DIR / "model-requests.jsonl"
 
 
 def log_model_request(body: dict[str, object]) -> None:

@@ -8,13 +8,14 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
-from pathlib import Path
 from threading import Lock
 from time import monotonic
 from uuid import uuid4
 
+from .paths import LOG_DIR
 
-RUNTIME_LOG = Path(__file__).resolve().parents[1] / ".stepbot-logs" / "runtime.jsonl"
+
+RUNTIME_LOG = LOG_DIR / "runtime.jsonl"
 DIAGNOSTIC_ID = re.compile(r"(?:[a-f0-9]{32}|T[1-9][0-9]{0,19})")
 _TOOL_NAME = re.compile(r"[A-Za-z0-9_-]{1,64}")
 _WRITE_LOCK = Lock()

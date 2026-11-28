@@ -1,0 +1,12 @@
+services:
+  stepbot:
+    build: .
+    init: true
+    tty: true
+    stdin_open: true
+    stop_grace_period: 1m
+    user: "${STEPBOT_UID:-1000}:${STEPBOT_GID:-1000}"
+    volumes:
+      - type: bind
+        source: ./.stepbot-container
+        target: /var/lib/stepbot

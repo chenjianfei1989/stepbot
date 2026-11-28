@@ -1,4 +1,4 @@
-"""从环境变量和项目根目录的 .env 加载配置，并提供终端配置向导。"""
+"""从环境变量和 .env 加载配置，并提供终端配置向导。"""
 
 import os
 import re
@@ -7,8 +7,9 @@ from tempfile import NamedTemporaryFile
 from urllib.parse import urlsplit
 
 from .credentials import CredentialError, DB_PASSWORD_SETTING, is_credential_name, load_credential
+from .paths import DATA_DIR
 
-ENV_FILE = Path(__file__).resolve().parent.parent / ".env"
+ENV_FILE = DATA_DIR / ".env"
 DEFAULT_PROFILE = "default"
 CALCULATOR_SETTING = "STEPBOT_TOOL_CALCULATOR"
 DATETIME_SETTING = "STEPBOT_TOOL_DATETIME"
@@ -63,13 +64,13 @@ def model_config_names(profile: str) -> tuple[str, str, str]:
 
 
 def _read_env_file() -> str | None:
-    """读取项目根目录的 .env，文件尚未创建时返回 None。"""
+    """读取配置目录的 .env，文件尚未创建时返回 None。"""
     try:
         return ENV_FILE.read_text(encoding="utf-8-sig")
     except FileNotFoundError:
         return None
     except (OSError, UnicodeError):
-        raise ConfigError("无法读取项目根目录的 .env，请检查权限和 UTF-8 编码。") from None
+        raise ConfigError("无法读取 .env，请检查配置目录的权限和文件的 UTF-8 编码。") from None
 
 
 def _parse_settings(text: str, defaults: dict[str, str]) -> dict[str, str]:
@@ -88,7 +89,7 @@ def _parse_settings(text: str, defaults: dict[str, str]) -> dict[str, str]:
 
 
 def read_settings(defaults: dict[str, str]) -> dict[str, str]:
-    """依次读取进程环境变量、加密凭据库、项目 .env 和默认值。"""
+    """依次读取进程环境变量、加密凭据库、配置目录的 .env 和默认值。"""
     settings = {}
     for name in defaults:
         if name in os.environ:
@@ -172,6 +173,7 @@ def _save_settings(original: str | None, updates: dict[str, str]) -> None:
 
     temporary_path = None
     try:
+        ENV_FILE.parent.mkdir(parents=True, exist_ok=True)
         with NamedTemporaryFile(
             mode="w",
             encoding="utf-8",
@@ -187,14 +189,14 @@ def _save_settings(original: str | None, updates: dict[str, str]) -> None:
             raise ConfigError(".env 在配置期间已被修改，请重新运行配置向导。")
         temporary_path.replace(ENV_FILE)
     except OSError:
-        raise ConfigError("无法保存项目根目录的 .env，请检查文件权限。") from None
+        raise ConfigError("无法保存 .env，请检查配置目录的写入权限。") from None
     finally:
         if temporary_path is not None:
             temporary_path.unlink(missing_ok=True)
 
 
 def configure(profile: str = DEFAULT_PROFILE) -> None:
-    """逐项询问配置，全部通过校验后写入项目根目录的 .env。"""
+    """逐项询问配置，全部通过校验后写入配置目录的 .env。"""
     base_name, model_name, _ = model_config_names(profile)
     is_default = profile.lower() == DEFAULT_PROFILE
     fields = {
@@ -255,7 +257,7 @@ def configure(profile: str = DEFAULT_PROFILE) -> None:
         updates[name] = value
 
     _save_settings(original, updates)
-    print("已保存项目根目录的 .env。")
+    print("已保存配置目录的 .env。")
     if os.name == "nt":
         print("可用 --credentials set-model 录入模型密钥，用 --credentials set-db 录入数据库密码。")
     else:

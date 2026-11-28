@@ -14,6 +14,7 @@ gen
 /.stepbot-runs/
 /.stepbot-models/
 /.stepbot-logs/
+/.stepbot-container/
 
 # 本地浏览器截图
 /output/playwright/

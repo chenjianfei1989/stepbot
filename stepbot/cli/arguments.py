@@ -17,7 +17,7 @@ def parse_args() -> argparse.Namespace:
     # 这些启动选项最多选一个，全部省略时进入普通命令行对话。
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--once", metavar="问题", help="回答一个问题后退出，使用 - 从标准输入读取")
-    mode.add_argument("--configure", action="store_true", help="在终端创建或更新项目的 .env")
+    mode.add_argument("--configure", action="store_true", help="在终端创建或更新配置目录的 .env")
     mode.add_argument(
         "--credentials", choices=("list", "set-model", "set-db"),
         help="列出已保存的凭据名称，或录入模型密钥和 MySQL 密码",
