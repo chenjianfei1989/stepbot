@@ -119,12 +119,18 @@ def _parse_args() -> argparse.Namespace:
         help="列出已保存的凭据名称，或录入模型密钥和 MySQL 密码",
     )
     mode.add_argument("--tui", action="store_true", help="打开支持多行编辑和历史浏览的终端界面")
+    mode.add_argument(
+        "--browser", nargs="?", const="chromium", choices=("chromium", "msedge", "chrome"),
+        help="打开浏览器测试命令行，可选用本机 Edge 或 Chrome",
+    )
     args = parser.parse_args()
     if args.resume is not None:
         if args.credentials:
             parser.error("--credentials 不能和 --resume 一起使用")
         if args.configure:
             parser.error("--configure 不能和 --resume 一起使用")
+        if args.browser:
+            parser.error("--browser 不能和 --resume 一起使用")
     return args
 
 
@@ -242,6 +248,10 @@ def main() -> int:
         return _run_credentials(args.credentials, args.profile)
     if args.configure:
         return _run_configuration(args.profile)
+    if args.browser:
+        from stepbot.browser_demo import run_browser_demo
+
+        return run_browser_demo(args.browser)
 
     question: str | None = args.once
     if question is not None:

@@ -93,6 +93,28 @@
 
 网页文字会作为外部内容交给模型，并带有最终网页地址。若检测到可疑指令，终端会显示提醒。
 
+## 操作浏览器测试页
+
+在项目根目录启动。Windows 上可直接使用已安装的 Edge。
+
+```powershell
+uv run --extra browser python main.py --browser msedge
+```
+
+使用本机 Chrome 时，将 `msedge` 改为 `chrome`。也可运行 `uv run --extra browser playwright install --only-shell chromium` 安装后台运行的 Chromium，然后用 `uv run --extra browser python main.py --browser` 启动。
+
+在 `browser>` 后依次输入下列命令。每行按一次回车。
+
+```text
+open
+read
+click
+read
+exit
+```
+
+第一次 `read` 会显示「点击次数：0」，第二次显示「点击次数：1」。再次输入 `open` 会重置页面。Playwright 在后台启动一个独立浏览器，只加载项目自带的测试页。这个模式无需连接模型或 MySQL，输入 `exit` 时会释放浏览器进程。
+
 天气来自 Open-Meteo 的模型数据，城市定位使用 GeoNames 数据。当前接入的是 Open-Meteo 的非商业公开接口，无需 API Key。查询时向服务发送城市名称，并用匹配地点的经纬度查询天气。 [天气数据与许可](https://open-meteo.com/en/license) · [城市定位接口](https://open-meteo.com/en/docs/geocoding-api) · [服务条款](https://open-meteo.com/en/terms)
 
 ## 运行项目测试

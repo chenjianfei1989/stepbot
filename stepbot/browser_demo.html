@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'">
+  <title>StepBot 浏览器测试页</title>
+</head>
+<body>
+  <main>
+    <h1>StepBot 浏览器测试页</h1>
+    <p>点击次数：<output id="count">0</output></p>
+    <button type="button" id="increment">加一</button>
+  </main>
+  <script>
+    document.getElementById("increment").addEventListener("click", () => {
+      const count = document.getElementById("count");
+      count.value = Number(count.value) + 1;
+    });
+  </script>
+</body>
+</html>
