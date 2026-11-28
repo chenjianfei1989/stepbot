@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 from uuid import uuid4
 
-from ..execution import DEFAULT_OUTPUT_BYTES, DEFAULT_TIMEOUT_SECONDS, ExecutionError, run_process
+from ..processes.execution import DEFAULT_OUTPUT_BYTES, DEFAULT_TIMEOUT_SECONDS, ExecutionError, run_process
 from ..tool_safety import terminal_text
 from . import workspace
 from .types import Tool, ToolContext, ToolError, ToolProposal, _confirm_tool

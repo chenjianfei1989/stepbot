@@ -18,7 +18,7 @@
 | --- | --- | --- |
 | 1 | `PYTHON_INFO`、`RUN_PYTHON` 和注册分组 | [execution_tools.py](../../../stepbot/tools/execution_tools.py) · [registry.py](../../../stepbot/tools/registry.py) |
 | 2 | `_python_info()`、`_run_python()`、`_python_output_entries()` | [execution_tools.py](../../../stepbot/tools/execution_tools.py) |
-| 3 | 共用进程执行的 `run_process()` | [execution.py](../../../stepbot/execution.py) |
+| 3 | 共用进程执行的 `run_process()` | [execution.py](../../../stepbot/processes/execution.py) |
 | 4 | 拒绝、独立目录和部分输出的验证 | [test_python_tool.py](../../../tests/test_python_tool.py) |
 
 ## 核心代码逐段讲解

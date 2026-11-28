@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from stepbot.config import SHELL_SETTING, TOOL_DEFAULTS
-from stepbot.execution import ExecutionResult
+from stepbot.processes.execution import ExecutionResult
 from stepbot.tools import RUN_SHELL, ToolProposal, ToolRegistry
 
 

@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 from time import sleep
 from unittest.mock import patch
 
-from stepbot.execution import ExecutionError, ExecutionResult, run_process
+from stepbot.processes.execution import ExecutionError, ExecutionResult, run_process
 
 
 class ExecutionTests(unittest.TestCase):

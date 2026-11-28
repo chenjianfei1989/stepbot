@@ -18,7 +18,7 @@
 | --- | --- | --- |
 | 1 | `TEST_COMMANDS` 和 `RUN_SHELL` | [execution_tools.py](../../../stepbot/tools/execution_tools.py) |
 | 2 | `_run_shell()` 预览和复查目录，`_execute_python()` 整理结果 | [execution_tools.py](../../../stepbot/tools/execution_tools.py) |
-| 3 | `run_process()` 与 `Conversation.answer()` 传入的取消回调 | [execution.py](../../../stepbot/execution.py) · [chat.py](../../../stepbot/chat.py) |
+| 3 | `run_process()` 与 `Conversation.answer()` 传入的取消回调 | [execution.py](../../../stepbot/processes/execution.py) · [chat.py](../../../stepbot/chat.py) |
 | 4 | 审批、无效参数和真实测试进程的验证 | [test_shell_tool.py](../../../tests/test_shell_tool.py) |
 
 ## 核心代码逐段讲解

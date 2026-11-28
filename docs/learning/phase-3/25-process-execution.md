@@ -16,9 +16,9 @@
 
 | 阅读顺序 | 关注的位置 | 源码 |
 | --- | --- | --- |
-| 1 | `ExecutionResult` 和 `_working_directory()` | [execution.py](../../../stepbot/execution.py) |
-| 2 | `run_process()`、`_read_output()` 和 `_stop_process()` | [execution.py](../../../stepbot/execution.py) |
-| 3 | Windows Job Object 的增加进程与关闭行为 | [_windows_job.py](../../../stepbot/_windows_job.py) |
+| 1 | `ExecutionResult` 和 `_working_directory()` | [execution.py](../../../stepbot/processes/execution.py) |
+| 2 | `run_process()`、`_read_output()` 和 `_stop_process()` | [execution.py](../../../stepbot/processes/execution.py) |
+| 3 | Windows Job Object 的增加进程与关闭行为 | [_windows_job.py](../../../stepbot/processes/_windows_job.py) |
 | 4 | 目录、环境、超时、取消和派生进程测试 | [test_execution.py](../../../tests/test_execution.py) |
 
 ## 核心代码逐段讲解
@@ -63,7 +63,7 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from stepbot.execution import run_process
+from stepbot.processes.execution import run_process
 
 with TemporaryDirectory() as folder:
     workspace = Path(folder)
