@@ -19,7 +19,7 @@
 | 1 | 普通命令行的队列分流和 --once 输出 | [terminal.py](../../../stepbot/cli/terminal.py) |
 | 2 | ToolActivity._summary() 和 __str__()，看提示如何生成 | [activity.py](../../../stepbot/tools/activity.py) |
 | 3 | Conversation.answer()，找出调用回调的时机 | [chat.py](../../../stepbot/chat.py) |
-| 4 | ChatApp._show_tool()，看 TUI 状态 | [tui.py](../../../stepbot/tui.py) |
+| 4 | ChatApp._show_tool()，看 TUI 状态 | [tui.py](../../../stepbot/cli/tui.py) |
 
 ## 核心代码逐段讲解
 

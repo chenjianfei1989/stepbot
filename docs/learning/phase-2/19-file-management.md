@@ -17,7 +17,7 @@
 | 阅读顺序 | 关注的位置 | 源码 |
 | --- | --- | --- |
 | 1 | _file_info()、_move_file() 和 _delete_file() | [files.py](../../../stepbot/tools/files.py) · [file_changes.py](../../../stepbot/tools/file_changes.py) |
-| 2 | ChatApp 的文件操作按钮 | [tui.py](../../../stepbot/tui.py) |
+| 2 | ChatApp 的文件操作按钮 | [tui.py](../../../stepbot/cli/tui.py) |
 | 3 | _show_reply() 的终端确认入口 | [terminal.py](../../../stepbot/cli/terminal.py) |
 
 ## 核心代码逐段讲解

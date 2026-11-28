@@ -146,7 +146,7 @@ def main() -> int:
     if question is not None:
         return run_once(conversation, question, tools_enabled=tools.enabled)
     if args.tui:
-        from stepbot.tui import ChatApp
+        from stepbot.cli.tui import ChatApp
 
         ChatApp(conversation, args.profile).run()
         return 0

@@ -18,7 +18,7 @@
 | --- | --- | --- |
 | 1 | Conversation.history_command() 和 answer() | [chat.py](../../../stepbot/chat.py) |
 | 2 | 普通命令行的历史命令分流 | [terminal.py](../../../stepbot/cli/terminal.py) |
-| 3 | TUI 的 action_send() | [tui.py](../../../stepbot/tui.py) |
+| 3 | TUI 的 action_send() | [tui.py](../../../stepbot/cli/tui.py) |
 | 4 | SessionStore.load() 的完整历史恢复 | [session.py](../../../stepbot/session.py) |
 
 ## 核心代码逐段讲解

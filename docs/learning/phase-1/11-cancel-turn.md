@@ -19,7 +19,7 @@
 | 1 | _show_reply()，看队列等待和 Ctrl+C | [terminal.py](../../../stepbot/cli/terminal.py) |
 | 2 | TurnControl.cancel()、check()、begin_save()，看取消边界 | [chat.py](../../../stepbot/chat.py) |
 | 3 | ModelClient 流式解析中的 check_cancelled | [model.py](../../../stepbot/model.py) |
-| 4 | ChatApp.action_stop()，看界面何时恢复输入 | [tui.py](../../../stepbot/tui.py) |
+| 4 | ChatApp.action_stop()，看界面何时恢复输入 | [tui.py](../../../stepbot/cli/tui.py) |
 
 ## 核心代码逐段讲解
 

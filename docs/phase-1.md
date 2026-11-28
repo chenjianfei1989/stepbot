@@ -99,7 +99,7 @@ uv run python main.py --profile work
 | [model.py](../stepbot/model.py) | 加载模型配置、调用模型接口、解析流式回复。 |
 | [session.py](../stepbot/session.py) | 在 MySQL 中创建会话、恢复历史和保存轮次。 |
 | [config.py](../stepbot/config.py) | 读取环境变量和 `.env`，处理交互式配置。 |
-| [tui.py](../stepbot/tui.py) | 用 Textual 提供多行编辑、历史浏览和请求状态。 |
+| [tui.py](../stepbot/cli/tui.py) | 用 Textual 提供多行编辑、历史浏览和请求状态。 |
 
 MySQL 使用两张表。字段的中文注释可通过 `SHOW FULL COLUMNS` 查看。
 

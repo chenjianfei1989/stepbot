@@ -16,7 +16,7 @@
 
 | 阅读顺序 | 关注的位置 | 源码 |
 | --- | --- | --- |
-| 1 | ChatApp.compose()、action_send() 和 _ask_model() | [tui.py](../../../stepbot/tui.py) |
+| 1 | ChatApp.compose()、action_send() 和 _ask_model() | [tui.py](../../../stepbot/cli/tui.py) |
 | 2 | Conversation.answer()，了解界面共用的核心逻辑 | [chat.py](../../../stepbot/chat.py) |
 | 3 | main() 中的 --tui 分支 | [main.py](../../../main.py) |
 
@@ -24,7 +24,7 @@
 
 ### 1. 按部件声明多行编辑器与按钮
 
-当前源码 [tui.py](../../../stepbot/tui.py)
+当前源码 [tui.py](../../../stepbot/cli/tui.py)
 
 ```python
 yield TextArea(id="composer", placeholder="回车换行，/history 查看历史，/trim N 裁剪上下文")
@@ -42,7 +42,7 @@ with Horizontal(id="controls"):
 
 ### 2. 在后台接收回复并回到界面线程
 
-当前源码 [tui.py](../../../stepbot/tui.py)
+当前源码 [tui.py](../../../stepbot/cli/tui.py)
 
 ```python
 @work(thread=True)
