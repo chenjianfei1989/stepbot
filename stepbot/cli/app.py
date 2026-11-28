@@ -21,6 +21,7 @@ from ..tasks.worker import TaskQueue
 from ..tools import ToolRegistry, workspace
 from .admin import run_configuration, run_credentials
 from .arguments import parse_args
+from .background_jobs import run_background_jobs
 from .diagnostics import run_diagnostics
 from .terminal import read_once_question, run_interactive, run_once
 from .worker_mode import run_worker
@@ -90,7 +91,7 @@ def main() -> int:
             if question is not None:
                 return run_once(conversation, question, tools_enabled=tools.enabled)
             assert recurring is not None and task_queue is not None
-            with scheduler.running(), recurring.running(), task_queue.running():
+            with run_background_jobs(recurring, task_queue), scheduler.running():
                 if args.tui:
                     from .tui import ChatApp
 

@@ -16,7 +16,7 @@ import main
 from stepbot import config
 from stepbot.cli import app
 from stepbot.extensions.services import run_services
-from stepbot.tools import workspace
+from stepbot.tools import ToolRegistry, workspace
 
 
 class ExtensionServiceTests(unittest.TestCase):
@@ -25,7 +25,7 @@ class ExtensionServiceTests(unittest.TestCase):
         project = Path(self.enterContext(TemporaryDirectory()))
         (project / "extensions").mkdir()
         shutil.copyfile(source, project / "extensions" / "heartbeat.py")
-        log = project / ".stepbot-logs" / "extension-heartbeat.jsonl"
+        log = project / "persistent-data" / ".stepbot-logs" / "extension-heartbeat.jsonl"
         recurring_store = Mock()
         recurring_store.earliest.return_value = None
 
@@ -42,6 +42,7 @@ class ExtensionServiceTests(unittest.TestCase):
             patch.dict("os.environ", {config.PYTHON_EXTENSIONS_SETTING: "heartbeat"}),
             patch.object(config, "_read_env_file", return_value=None),
             patch.object(workspace, "WORKSPACE_ROOT", project),
+            patch("stepbot.paths.LOG_DIR", log.parent),
             patch.object(app.ModelClient, "from_env"),
             patch.object(app, "SessionStore", return_value=Mock()),
             patch.object(app, "MemoryStore", return_value=None),
@@ -60,6 +61,36 @@ class ExtensionServiceTests(unittest.TestCase):
         self.assertFalse(any(thread.name == "stepbot-heartbeat" for thread in list_threads()))
         self.assertIn("后台服务已注册", captured.getvalue())
         self.assertNotIn("heartbeat", captured.getvalue())
+
+    def test_interactive_exit_requests_both_stops_before_joining(self) -> None:
+        events = []
+
+        @contextmanager
+        def running(name):
+            try:
+                yield
+            finally:
+                events.append(f"join {name}")
+
+        recurring = Mock(running=lambda: running("recurring"), request_stop=lambda: events.append("stop recurring"))
+        tasks = Mock(running=lambda: running("tasks"), request_stop=lambda: events.append("stop tasks"))
+        with (
+            patch.object(sys, "argv", ["main.py"]),
+            patch.object(app, "load_prompt_pack", return_value=()),
+            patch.object(app.ModelClient, "from_env"),
+            patch.object(app.ToolRegistry, "from_env", return_value=ToolRegistry(services=((
+                "extension", lambda: running("extension"),
+            ),))),
+            patch.object(app, "SessionStore"),
+            patch.object(app, "MemoryStore"),
+            patch.object(app, "DocumentIndex"),
+            patch.object(app, "GraphStore"),
+            patch.object(app, "_load_background_jobs", return_value=(recurring, tasks)),
+            patch("builtins.input", return_value="/exit"),
+            redirect_stdout(StringIO()),
+        ):
+            self.assertEqual(main.main(), 0)
+        self.assertEqual(events, ["stop tasks", "stop recurring", "join tasks", "join recurring", "join extension"])
 
     def test_lifecycle_unwinds_on_interrupt_and_partial_start_failure(self) -> None:
         calls = []

@@ -1,14 +1,14 @@
-"""把问答和工具事件写入工作区的独立 JSONL 日志。"""
+"""把问答和工具事件写入数据目录中的独立 JSONL 日志。"""
 
 import json
 from dataclasses import asdict
 from datetime import datetime, timezone
-from pathlib import Path
 
 from stepbot.extensions.events import EventCallback, EventName, ExtensionEvent
+from stepbot.paths import LOG_DIR
 
 
-_LOG_FILE = Path(__file__).resolve().parents[1] / ".stepbot-logs" / "extension-events.jsonl"
+_LOG_FILE = LOG_DIR / "extension-events.jsonl"
 
 
 def _record(event: ExtensionEvent) -> None:

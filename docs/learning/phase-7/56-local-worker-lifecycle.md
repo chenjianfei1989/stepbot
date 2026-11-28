@@ -19,7 +19,7 @@
 | 阅读顺序 | 位置 | 关注点 |
 | --- | --- | --- |
 | 1 | [arguments.py](../../../stepbot/cli/arguments.py) 与 [app.py](../../../stepbot/cli/app.py) 的 `_load_background_jobs()` | 互斥启动模式和共用的后台任务组件 |
-| 2 | [worker_mode.py](../../../stepbot/cli/worker_mode.py) 的 `_stop_on_signal()` 与 `run_worker()` | 把信号转成停止请求，按顺序关闭线程和服务 |
+| 2 | [worker_mode.py](../../../stepbot/cli/worker_mode.py) 的 `_stop_on_signal()`、[background_jobs.py](../../../stepbot/cli/background_jobs.py) 的 `run_background_jobs()` | 把信号转成停止请求，统一对话和常驻进程的收尾顺序 |
 | 3 | [worker.py](../../../stepbot/tasks/worker.py) 的 `request_stop()`、`_work()` 和 [store.py](../../../stepbot/tasks/store.py) 的 `requeue()` | 待领取与正在运行任务的退出处理 |
 | 4 | [test_worker_mode.py](../../../tests/test_worker_mode.py) | 验证提醒触发、保存任务、停止扩展的时序 |
 
@@ -35,7 +35,7 @@ def request_stop(_signum: int, _frame: object) -> None:
     stopping = True
 ```
 
-`_stop_on_signal()` 将处理器装到 SIGINT 和 SIGTERM，并在支持的平台上处理 SIGBREAK。退出上下文时恢复之前的处理器。主循环每次等待 0.2 秒后重新检查停止标志，随后用 `tasks.request_stop()` 和 `recurring.request_stop()` 通知线程。离开它们的上下文时，`join()` 等待线程实际结束，最后关闭扩展服务。
+`_stop_on_signal()` 将处理器装到 SIGINT 和 SIGTERM，并在支持的平台上处理 SIGBREAK。退出上下文时恢复之前的处理器。常驻模式每次等待 0.2 秒后重新检查停止标志，普通对话则可通过 `/exit` 退出。两种入口都交给 `run_background_jobs()` 调用 `tasks.request_stop()` 和 `recurring.request_stop()`。先通知两个线程，再用 `join()` 等待线程实际结束，最后关闭扩展服务。
 
 ## Python 语法专题
 

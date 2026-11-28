@@ -4,13 +4,13 @@ import json
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime, timezone
-from pathlib import Path
 from threading import Event, Thread
 
 from stepbot.extensions.services import ServiceFactory
+from stepbot.paths import LOG_DIR
 
 
-_LOG_FILE = Path(__file__).resolve().parents[1] / ".stepbot-logs" / "extension-heartbeat.jsonl"
+_LOG_FILE = LOG_DIR / "extension-heartbeat.jsonl"
 
 
 def _record(event: str) -> None:

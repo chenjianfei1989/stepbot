@@ -75,12 +75,14 @@ class ExtensionTests(unittest.TestCase):
         with TemporaryDirectory() as directory:
             workspace = Path(directory)
             (workspace / "extensions").mkdir()
+            log_dir = workspace / "persistent-data" / ".stepbot-logs"
             shutil.copyfile(source_root / "extensions/event_logger.py", workspace / "extensions/event_logger.py")
             settings = TOOL_DEFAULTS | {PYTHON_EXTENSIONS_SETTING: "event_logger,text_stats"}
             shutil.copyfile(source_root / "extensions/text_stats.py", workspace / "extensions/text_stats.py")
             with (
                 patch("stepbot.tools.workspace.WORKSPACE_ROOT", workspace),
                 patch("stepbot.tools.setup.read_settings", return_value=settings),
+                patch("stepbot.paths.LOG_DIR", log_dir),
             ):
                 registry = ToolRegistry.from_env()
             calls = [{"id": "demo", "type": "function", "function": {
@@ -96,7 +98,7 @@ class ExtensionTests(unittest.TestCase):
             conversation = Conversation(model, sessions, None, registry)
             conversation.answer("用户文本标记", approve_tool=lambda _: False)
 
-            log = (workspace / ".stepbot-logs/extension-events.jsonl").read_text(encoding="utf-8")
+            log = (log_dir / "extension-events.jsonl").read_text(encoding="utf-8")
             entries = [json.loads(line) for line in log.splitlines()]
             self.assertEqual([entry["name"] for entry in entries], ["turn_started", "tool_finished", "turn_saved"])
             self.assertEqual({entry["session_id"] for entry in entries}, {"event-demo"})

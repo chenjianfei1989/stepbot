@@ -11,6 +11,7 @@ from ..extensions.loader import load_extensions
 from ..extensions.services import run_services
 from ..scheduling.recurring import RecurringScheduler
 from ..tasks.worker import TaskQueue
+from .background_jobs import run_background_jobs
 
 
 @contextmanager
@@ -46,14 +47,10 @@ def run_worker(workspace: Path, recurring: RecurringScheduler, tasks: TaskQueue)
         with run_services(services):
             if stopping():
                 return 0
-            with recurring.running(), tasks.running():
+            with run_background_jobs(recurring, tasks):
                 print("StepBot：常驻进程已启动。按 Ctrl+C 正常退出。", flush=True)
-                try:
-                    while not stopping():
-                        sleep(0.2)
-                finally:
-                    tasks.request_stop()
-                    recurring.request_stop()
+                while not stopping():
+                    sleep(0.2)
                 print("StepBot：正在退出，等待已开始的任务收尾。", flush=True)
         print("StepBot：常驻进程已停止。", flush=True)
     return 0

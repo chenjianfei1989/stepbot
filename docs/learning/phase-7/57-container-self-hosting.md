@@ -10,12 +10,12 @@
 
 ## 功能是怎么跑起来的
 
-`Dockerfile` 先用 `uv.lock` 安装固定依赖，再复制代码和项目示例。镜像入口直接运行 `main.py`。Compose 给对话保留标准输入和 TTY，并把宿主机的 `.stepbot-container/` 挂载为容器内的 `/var/lib/stepbot`。镜像设置 `STEPBOT_DATA_DIR=/var/lib/stepbot`，程序从挂载目录读取 `.env`，也把两类日志写到那里。
+`Dockerfile` 先用 `uv.lock` 安装固定依赖，再复制代码和项目示例。镜像入口直接运行 `main.py`。Compose 给对话保留标准输入和 TTY，并把宿主机的 `.stepbot-container/` 挂载为容器内的 `/var/lib/stepbot`。镜像设置 `STEPBOT_DATA_DIR=/var/lib/stepbot`，程序从挂载目录读取 `.env`，也把核心日志和内置扩展日志写到那里。
 
 | 内容 | 存放位置 | 重建后怎样找到 |
 | --- | --- | --- |
 | Python 代码、依赖和内置示例 | 镜像中的 `/app` | 由 Docker 构建时重新装入 |
-| `.env` 和两类运行日志 | 宿主机 `.stepbot-container/` | Compose 挂载同一个目录 |
+| `.env` 和日志 | 宿主机 `.stepbot-container/` | Compose 挂载同一个目录 |
 | 会话与问答历史 | 现有 MySQL 数据库 | `--resume` 把原会话 ID 交给 `SessionStore.load()` |
 
 配置和会话需要分别保留。怀疑配置丢失时先查挂载目录，怀疑会话丢失时确认容器读到的 MySQL 地址、数据库名和会话 ID。
