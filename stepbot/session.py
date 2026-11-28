@@ -32,7 +32,7 @@ class SessionStore:
         self._password = settings[DB_PASSWORD_SETTING]
         if not self._host or not self._database or not self._user:
             raise SessionError("请检查 .env 中的 STEPBOT_DB_HOST、STEPBOT_DB_NAME 和 STEPBOT_DB_USER。")
-        with self._cursor() as cursor:
+        with self.cursor() as cursor:
             cursor.execute(
                 """
                 CREATE TABLE IF NOT EXISTS stepbot_sessions (
@@ -56,7 +56,7 @@ class SessionStore:
             )
 
     @contextmanager
-    def _cursor(self) -> Iterator[MySQLCursorAbstract]:
+    def cursor(self) -> Iterator[MySQLCursorAbstract]:
         """提供 MySQL 游标，离开 with 语句块时关闭游标和连接。"""
         try:
             connection = mysql.connector.connect(
@@ -84,13 +84,13 @@ class SessionStore:
     def create(self) -> str:
         """保存一个空会话并返回其 ID。"""
         session_id = uuid4().hex
-        with self._cursor() as cursor:
+        with self.cursor() as cursor:
             cursor.execute("INSERT INTO stepbot_sessions (id) VALUES (%s)", (session_id,))
         return session_id
 
     def load(self, session_id: str) -> list[ChatMessage]:
         """按轮次读取问答，每轮还原成用户和助手两条消息。"""
-        with self._cursor() as cursor:
+        with self.cursor() as cursor:
             cursor.execute("SELECT id FROM stepbot_sessions WHERE id = %s", (session_id,))
             if cursor.fetchone() is None:
                 raise SessionError("找不到该会话，请检查会话 ID。")
@@ -116,7 +116,7 @@ class SessionStore:
         self, session_id: str, turn_number: int, user_text: str, assistant_text: str
     ) -> None:
         """将问题和完整回复写入同一条记录，重复的会话轮次会报错。"""
-        with self._cursor() as cursor:
+        with self.cursor() as cursor:
             try:
                 cursor.execute(
                     """

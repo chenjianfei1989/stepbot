@@ -16,7 +16,7 @@
 
 | 阅读顺序 | 关注的位置 | 源码 |
 | --- | --- | --- |
-| 1 | SessionStore._cursor()，看连接和游标寿命 | [session.py](../../../stepbot/session.py) |
+| 1 | SessionStore.cursor()，看连接和游标寿命 | [session.py](../../../stepbot/session.py) |
 | 2 | SessionStore.load() 和 append_turn()，看行与消息之间的转换 | [chat.py](../../../stepbot/chat.py) |
 
 ## 核心代码逐段讲解
@@ -31,7 +31,7 @@ with closing(connection), closing(connection.cursor(buffered=True)) as cursor:
     yield cursor
 ```
 
-调用 `_cursor()` 的代码进入 `with` 时拿到游标。两个 `closing()` 会在退出时按相反顺序关闭游标和连接。发生异常时，同样会走资源清理。
+调用 `cursor()` 的代码进入 `with` 时拿到游标。两个 `closing()` 会在退出时按相反顺序关闭游标和连接。发生异常时，同样会走资源清理。
 
 ### 2. 以一条 INSERT 保存一轮
 
@@ -42,7 +42,7 @@ def append_turn(
     self, session_id: str, turn_number: int, user_text: str, assistant_text: str
 ) -> None:
     """一次保存一轮问答，避免并发写入覆盖已有记录。"""
-    with self._cursor() as cursor:
+    with self.cursor() as cursor:
         try:
             cursor.execute(
                 """

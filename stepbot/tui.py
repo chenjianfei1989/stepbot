@@ -7,6 +7,7 @@ from textual.containers import Horizontal, VerticalScroll
 from textual.widgets import Button, Static, TextArea
 
 from .chat import Conversation, TurnCancelled, TurnControl, ToolApproval
+from .memory import parse_remember_command
 from .model import ModelError
 from .session import SessionError
 from .tools import ToolActivity, ToolProposal
@@ -79,7 +80,7 @@ class ChatApp(App[None]):
                 )
         yield Static(self._conversation.tool_status, id="tool-activity", markup=False)
         yield Static("就绪", id="activity", markup=False)
-        yield TextArea(id="composer", placeholder="回车换行，/history 查看历史，/trim N 裁剪上下文")
+        yield TextArea(id="composer", placeholder="回车换行，/history 查看历史，/trim N 裁剪，/remember 保存偏好")
         with Horizontal(id="approval-controls"):
             yield Button("确认操作", id="approve-tool", variant="warning")
             yield Button("拒绝操作", id="reject-tool")
@@ -121,6 +122,14 @@ class ChatApp(App[None]):
             return
         if command == "/exit":
             self.action_close_chat()
+            return
+
+        preference = parse_remember_command(command)
+        if preference is not None:
+            editor.text = ""
+            editor.focus()
+            self._set_activity("正在保存长期记忆…", busy=True)
+            self._save_preference(preference)
             return
 
         history_status = self._conversation.history_command(command)
@@ -180,6 +189,15 @@ class ChatApp(App[None]):
             self.query_one("#tool-activity", Static).update(
                 f"{self._conversation.tool_status}\n{activity}"
             )
+
+    @work(thread=True)
+    def _save_preference(self, preference: str) -> None:
+        """在后台保存用户显式提交的长期偏好。"""
+        try:
+            status = self._conversation.remember(preference)
+        except SessionError as error:
+            status = f"StepBot：{error}"
+        self.call_from_thread(self._set_activity, status)
 
     def _finish_turn(self, turn: TurnControl, status: str) -> None:
         if self._active_turn is turn:
