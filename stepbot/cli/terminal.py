@@ -4,11 +4,12 @@ import sys
 from queue import Empty, Queue
 from threading import Thread
 
-from ..chat import Conversation, ToolApproval, TurnCancelled, TurnControl
+from ..chat import Conversation
 from ..config import ConfigError
 from ..model import ModelError
 from ..session import SessionError
 from ..tools import ToolActivity, ToolProposal
+from ..turn import ToolApproval, TurnCancelled, TurnControl
 
 
 def _show_reply(conversation: Conversation, message: str) -> None:

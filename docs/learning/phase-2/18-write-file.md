@@ -17,7 +17,7 @@
 | 阅读顺序 | 关注的位置 | 源码 |
 | --- | --- | --- |
 | 1 | _write_text()、_confirm_tool() 和 _replace_text_file() | [file_changes.py](../../../stepbot/tools/file_changes.py) · [types.py](../../../stepbot/tools/types.py) |
-| 2 | ToolApproval，了解确认如何跨线程传回 | [chat.py](../../../stepbot/chat.py) |
+| 2 | ToolApproval，了解确认如何跨线程传回 | [turn.py](../../../stepbot/turn.py) |
 | 3 | _show_reply() 中的 ToolApproval 分支 | [terminal.py](../../../stepbot/cli/terminal.py) |
 | 4 | ChatApp._show_tool_approval() | [tui.py](../../../stepbot/cli/tui.py) |
 

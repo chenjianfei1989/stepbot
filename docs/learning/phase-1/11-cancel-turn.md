@@ -17,7 +17,7 @@
 | 阅读顺序 | 关注的位置 | 源码 |
 | --- | --- | --- |
 | 1 | _show_reply()，看队列等待和 Ctrl+C | [terminal.py](../../../stepbot/cli/terminal.py) |
-| 2 | TurnControl.cancel()、check()、begin_save()，看取消边界 | [chat.py](../../../stepbot/chat.py) |
+| 2 | TurnControl.cancel()、check()、begin_save()，看取消边界 | [turn.py](../../../stepbot/turn.py) |
 | 3 | ModelClient 流式解析中的 check_cancelled | [model.py](../../../stepbot/model.py) |
 | 4 | ChatApp.action_stop()，看界面何时恢复输入 | [tui.py](../../../stepbot/cli/tui.py) |
 
@@ -39,7 +39,7 @@ if isinstance(update, Exception):
 
 ### 2. 序列化取消和保存
 
-当前源码 [chat.py](../../../stepbot/chat.py)
+当前源码 [turn.py](../../../stepbot/turn.py)
 
 ```python
 def begin_save(self) -> None:
@@ -67,7 +67,7 @@ def begin_save(self) -> None:
 将下方独立示例保存为 `demo_11.py`。在项目根目录用 `uv run python demo_11.py` 运行。
 
 ```python
-from stepbot.chat import TurnCancelled, TurnControl
+from stepbot.turn import TurnCancelled, TurnControl
 
 control = TurnControl()
 assert control.cancel()
