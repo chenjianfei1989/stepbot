@@ -6,7 +6,7 @@ StepBot 用 Python 自行实现核心逻辑，通过命令行交互。本计划�
 
 每个复选框对应一个可独立验证和提交的功能。验收通过后勾选该项，并更新当前步骤。
 
-前四阶段的 38 篇逐节学习资料见[学习目录](docs/learning/README.md)。
+前五阶段的 46 篇逐节学习资料见[学习目录](docs/learning/README.md)。
 
 ## 第一阶段 · 命令行对话与模型
 
@@ -66,14 +66,14 @@ StepBot 用 Python 自行实现核心逻辑，通过命令行交互。本计划�
 
 ## 第五阶段 · Skills、MCP 与 Python 扩展
 
-- [x] **39** 加载本地 Skills。通过 `/skills list`、`/skills use` 和 `/skills off` 管理工作区 Markdown 技能，激活后将说明加入当前会话的模型请求。
-- [x] **40** 安装已发布的 Skills。在终端预览公开 HTTPS Markdown 原文，确认后保存，再通过本地技能命令列出和激活。
-- [x] **41** 支持提示词包。用 `STEPBOT_PROMPT_PACK` 选择本地包，按 `pack.toml` 组合基础提示与片段，可通过请求日志核对顺序。
-- [x] **42** 接入本地 MCP 服务。通过标准输入输出发现本地演示工具，沿用工具审批，并把结果回传给模型。
-- [x] **43** 接入远程 MCP 服务。通过配置的 HTTPS Streamable HTTP 入口发现工具，用可选 Bearer 令牌认证，并验证结果回传和连接失败提示。
-- [x] **44** 加载 Python 扩展。通过配置加载工作区模块，注册其工具，并经终端审批后调用。
-- [x] **45** 支持事件订阅。扩展可通过 `register_events()` 监听问答开始、工具处理结果和问答保存，示例将事件写入独立日志。
-- [x] **46** 支持扩展后台服务。通过 `register_services()` 注册服务，随对话入口启动，退出时逆序停止并释放资源。
+- [x] [**39**](docs/learning/phase-5/39-local-skills.md) 加载本地 Skills。通过 `/skills list`、`/skills use` 和 `/skills off` 管理工作区 Markdown 技能，激活后将说明加入当前会话的模型请求。
+- [x] [**40**](docs/learning/phase-5/40-install-published-skills.md) 安装已发布的 Skills。在终端预览公开 HTTPS Markdown 原文，确认后保存，再通过本地技能命令列出和激活。
+- [x] [**41**](docs/learning/phase-5/41-prompt-packs.md) 支持提示词包。用 `STEPBOT_PROMPT_PACK` 选择本地包，按 `pack.toml` 组合基础提示与片段，可通过请求日志核对顺序。
+- [x] [**42**](docs/learning/phase-5/42-local-mcp.md) 接入本地 MCP 服务。通过标准输入输出发现本地演示工具，沿用工具审批，并把结果回传给模型。
+- [x] [**43**](docs/learning/phase-5/43-remote-mcp.md) 接入远程 MCP 服务。通过配置的 HTTPS Streamable HTTP 入口发现工具，用可选 Bearer 令牌认证，并验证结果回传和连接失败提示。
+- [x] [**44**](docs/learning/phase-5/44-python-extensions.md) 加载 Python 扩展。通过配置加载工作区模块，注册其工具，并经终端审批后调用。
+- [x] [**45**](docs/learning/phase-5/45-extension-events.md) 支持事件订阅。扩展可通过 `register_events()` 监听问答开始、工具处理结果和问答保存，示例将事件写入独立日志。
+- [x] [**46**](docs/learning/phase-5/46-extension-background-services.md) 支持扩展后台服务。通过 `register_services()` 注册服务，随对话入口启动，退出时逆序停止并释放资源。
 
 ## 第六阶段 · 定时任务、后台任务与多 Agent
 
