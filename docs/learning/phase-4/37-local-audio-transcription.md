@@ -36,14 +36,47 @@ with audio_path.open("rb") as audio:
 
 ## 最小可运行示例
 
-在项目根目录准备一段 `question.wav`，例如录一句「北京是中国的首都吗？」。首次使用运行下载命令，已经有模型时可直接执行第二行：
+在 PowerShell 进入项目根目录。首次使用时运行下面的命令下载 Whisper Tiny 模型。模型已在本机时可跳过这一步。
 
 ```powershell
 uv run --extra audio hf download Systran/faster-whisper-tiny --local-dir .stepbot-models/whisper-tiny
-uv run --extra audio python main.py --transcribe ".\question.wav"
 ```
 
-终端应显示识别文字。标点和用词可能因录音而异。把检查过的文本粘贴到 StepBot 发起对话。也可以在 PowerShell 用下面的管道直接问，右侧会把识别文本交给已配置的对话模型：
+### 1. 转写之前演示的普通话样例
+
+样例是用 Windows 的 `System.Speech` 和「Microsoft Huihui Desktop」语音在本机合成的，朗读内容是「北京是中国的首都吗？请告诉我答案。」。如果之前生成的临时文件还在，可以直接运行：
+
+```powershell
+uv run --extra audio python main.py --transcribe "$env:TEMP\stepbot-lesson-audio-6449010f.wav"
+```
+
+实测输出如下。标点和用词可能随模型版本有所变化。
+
+```text
+北京是中国的首都吗? 请告诉我答案
+```
+
+### 2. 临时文件找不到时重新生成
+
+在 Windows PowerShell 中执行下面的代码。系统需要装有「Microsoft Huihui Desktop」中文语音。代码会在临时目录生成一份新的 WAV，再交给 StepBot 转写。
+
+```powershell
+Add-Type -AssemblyName System.Speech
+$audioPath = Join-Path $env:TEMP ("stepbot-lesson-audio-" + [guid]::NewGuid().ToString("N") + ".wav")
+$voice = [System.Speech.Synthesis.SpeechSynthesizer]::new()
+try {
+    $voice.SelectVoice("Microsoft Huihui Desktop")
+    $voice.SetOutputToWaveFile($audioPath)
+    $voice.Speak("北京是中国的首都吗？请告诉我答案。")
+} finally {
+    $voice.Dispose()
+}
+uv run --extra audio python main.py --transcribe "$audioPath"
+```
+
+### 3. 用识别文字发起问答
+
+把检查过的文字粘贴到 StepBot 的 `你：` 后即可发起对话。如果用的是项目目录下自己录制的 `question.wav`，也能用下面的命令把识别文本直接交给已配置的对话模型。
 
 ```powershell
 cmd /d /c 'uv run --extra audio python main.py --transcribe question.wav | uv run --extra audio python main.py --once -'
