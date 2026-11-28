@@ -7,6 +7,7 @@
 | `STEPBOT_TOOL_CALCULATOR` | `calculator` 执行四则运算。 |
 | `STEPBOT_TOOL_DATETIME` | `current_datetime` 获取本机时间和时区偏移。 |
 | `STEPBOT_TOOL_WEATHER` | `get_weather` 按城市查询当前天气。 |
+| `STEPBOT_TOOL_WEB` | `read_web_page` 读取给定的公开网页并提取文本。 |
 | `STEPBOT_TOOL_WAIT` | `wait` 按整数秒等待。单次上限由 `STEPBOT_TOOL_WAIT_MAX_SECONDS` 配置。 |
 | `STEPBOT_TOOL_READ_FILE` | `read_text_file` 读取文本全文或指定行。 |
 | `STEPBOT_TOOL_SEARCH_FILES` | `list_files` 按文件名模式列出文件，`search_text` 搜索文本并返回行号。 |
@@ -83,6 +84,14 @@
 ## 查询当前天气
 
 在 `.env` 设置 `STEPBOT_TOOL_WEATHER=allow`，重启后在 `你：` 后输入「查一下北京市现在的天气」。终端会返回匹配到的城市、数据的当地时间、天气状况、气温、体感温度、湿度和风速。遇到同名城市可以同时给出省份、州或国家，例如「法国巴黎现在的天气」。设置为 `ask` 时，每次查询前都要确认。
+
+## 读取公开网页
+
+在 `.env` 设置 `STEPBOT_TOOL_WEB=allow`，重启后输入「请读取 https://www.iana.org/domains/reserved，解释哪些域名可以用于文档示例，并注明来源」。设置为 `ask` 时，每次工具调用前都需要确认。默认值为 `deny`。
+
+工具支持标准端口上的公开 HTTP(S) 页面，读取 HTML 或纯文本，最多跟随 3 次跳转。单次请求总时限为 12 秒，最多保留 256 KiB 响应体和 12,000 个文本字符。终端会提示正文是否截断。工具只提取响应中的文本，因此依赖 JavaScript 渲染的页面可能读不到完整正文。
+
+网页文字会作为外部内容交给模型，并带有最终网页地址。若检测到可疑指令，终端会显示提醒。
 
 天气来自 Open-Meteo 的模型数据，城市定位使用 GeoNames 数据。当前接入的是 Open-Meteo 的非商业公开接口，无需 API Key。查询时向服务发送城市名称，并用匹配地点的经纬度查询天气。 [天气数据与许可](https://open-meteo.com/en/license) · [城市定位接口](https://open-meteo.com/en/docs/geocoding-api) · [服务条款](https://open-meteo.com/en/terms)
 

@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from ..tool_safety import terminal_text
 from .files import LIST_FILES, READ_TEXT, SEARCH_TEXT
 from .help_tools import READ_DOCS, SEARCH_DOCS
+from .web_reader import READ_WEB_PAGE
 
 
 @dataclass(frozen=True)
@@ -27,6 +28,10 @@ class ToolActivity:
             return f"工具 {self.name} 执行失败：{self.outcome['error']}"
         if self.name in (READ_TEXT.name, READ_DOCS.name):
             return f"工具 {self.name} 已读取文本（{len(self.outcome['result'])} 字符）"
+        if self.name == READ_WEB_PAGE.name:
+            page = json.loads(self.outcome["result"])
+            suffix = "，正文已截断" if page["truncated"] else ""
+            return f"工具 {self.name} 已读取网页（{len(page['text'])} 字符{suffix}）"
         if self.name in (LIST_FILES.name, SEARCH_TEXT.name, SEARCH_DOCS.name):
             return f"工具 {self.name} 已完成，返回 {len(json.loads(self.outcome['result'])['matches'])} 条结果"
         return f"工具 {self.name} 已执行，结果：{self.outcome['result']}"

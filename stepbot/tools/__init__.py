@@ -9,6 +9,7 @@ from .help_tools import GET_SETTINGS_NAME, READ_DOCS, SEARCH_DOCS
 from .registry import RUN_SCRIPT_NAME, ToolRegistry
 from .types import Tool, ToolContext, ToolError, ToolProposal
 from .weather import GET_WEATHER
+from .web_reader import READ_WEB_PAGE
 
 __all__ = [
     "CALCULATOR",
@@ -25,6 +26,7 @@ __all__ = [
     "PYTHON_RUNS_DIR",
     "READ_DOCS",
     "READ_TEXT",
+    "READ_WEB_PAGE",
     "RUN_PYTHON",
     "RUN_SCRIPT_NAME",
     "RUN_SHELL",

@@ -22,6 +22,7 @@ from ..config import (
     WAIT_MAX_SETTING,
     WAIT_SETTING,
     WEATHER_SETTING,
+    WEB_SETTING,
     WRITE_FILE_SETTING,
     model_config_names,
     parse_tool_permission,
@@ -38,6 +39,7 @@ from .files import FILE_INFO, LIST_FILES, READ_TEXT, SEARCH_TEXT
 from .help_tools import GET_SETTINGS_NAME, READ_DOCS, SEARCH_DOCS, _get_settings
 from .types import APPROVAL_REQUIRED, Tool, ToolContext, ToolError, ToolProposal, _confirm_tool
 from .weather import GET_WEATHER
+from .web_reader import READ_WEB_PAGE
 
 
 RUN_SCRIPT_NAME = "run_tool_script"
@@ -138,6 +140,7 @@ class ToolRegistry:
             (CALCULATOR_SETTING, (CALCULATOR,)),
             (DATETIME_SETTING, (CURRENT_DATETIME,)),
             (WEATHER_SETTING, (GET_WEATHER,)),
+            (WEB_SETTING, (READ_WEB_PAGE,)),
             (READ_FILE_SETTING, (READ_TEXT,)),
             (WRITE_FILE_SETTING, (WRITE_TEXT,)),
             (PATCH_FILE_SETTING, (PATCH_TEXT,)),
@@ -196,6 +199,7 @@ class ToolRegistry:
             (CALCULATOR.name, "计算器"),
             (CURRENT_DATETIME.name, "日期时间"),
             (GET_WEATHER.name, "天气查询"),
+            (READ_WEB_PAGE.name, "网页读取"),
             (WAIT_TOOL_NAME, "等待"),
             (READ_TEXT.name, "文本读取"),
             (LIST_FILES.name, "文件搜索"),
