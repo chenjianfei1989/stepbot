@@ -14,7 +14,8 @@
 | 阅读位置 | 负责的工作 |
 | --- | --- |
 | [memory_commands.py](../../../stepbot/knowledge/memory_commands.py) | `parse_memory_command()` 识别本地命令并保留偏好文字。 |
-| [chat.py](../../../stepbot/chat.py) | `remember()` 保存偏好，`_memory_context()` 组装模型上下文。 |
+| [chat.py](../../../stepbot/chat.py) | `remember()` 保存偏好，`answer()` 读取本轮偏好。 |
+| [prompts.py](../../../stepbot/prompts.py) | `build_system_message()` 把偏好放进模型上下文。 |
 | [memory.py](../../../stepbot/knowledge/memory.py) | `save()` 写入，`recent_preferences()` 读取。 |
 
 ## 核心代码逐段讲解

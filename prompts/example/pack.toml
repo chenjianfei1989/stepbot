@@ -1,0 +1,2 @@
+base = "base.md"
+fragments = ["format.md", "dates.md"]

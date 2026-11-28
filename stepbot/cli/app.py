@@ -8,6 +8,7 @@ from ..knowledge.graph import GraphStore
 from ..knowledge.memory import MemoryStore
 from ..knowledge.retrieval.index import DocumentIndex
 from ..model import ModelClient, ModelError
+from ..prompts import load_prompt_pack
 from ..session import SessionError, SessionStore
 from ..skills.local import LocalSkills
 from ..tools import ToolRegistry, workspace
@@ -43,6 +44,7 @@ def main() -> int:
             return 130
 
     try:
+        prompt_sections = load_prompt_pack(workspace.WORKSPACE_ROOT)
         model = ModelClient.from_env(args.profile)
         tools = ToolRegistry.from_env(args.profile)
         sessions = SessionStore()
@@ -52,6 +54,7 @@ def main() -> int:
         conversation = Conversation(
             model, sessions, args.resume, tools, memories=memories, documents=documents, graph=graph,
             skills=LocalSkills(workspace.WORKSPACE_ROOT),
+            prompt_sections=prompt_sections,
         )
     except (ConfigError, ModelError, SessionError) as error:
         print(f"StepBot：{error}", file=sys.stdout if question is None else sys.stderr)

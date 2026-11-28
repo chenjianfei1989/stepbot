@@ -184,6 +184,28 @@ cmd /d /c 'uv run --extra audio python main.py --transcribe question.wav | uv ru
 
 预览阶段只下载内容。输入 `/skills cancel` 可丢弃预览。`/skills confirm` 保存刚才预览的那份文件，已有同名目录时会提示冲突。安装后需要单独激活。安装器只下载一个 UTF-8 Markdown 文件，适合所需步骤都写在同一文件里的技能。
 
+## 使用提示词包
+
+提示词包适合放多轮对话都要使用的基础规则。示例包在启动目录的 `prompts/example/`。在项目 `.env` 增加 `STEPBOT_PROMPT_PACK=example`，重新启动 StepBot 后输入「请总结：团队在 6 月 12 日完成测试，发现 2 个问题」。
+
+每个包用 `pack.toml` 指定基础提示和片段顺序。示例配置如下：
+
+```toml
+base = "base.md"
+fragments = ["format.md", "dates.md"]
+```
+
+基础提示先读，随后按列表顺序加载片段。把 `fragments` 省略时，只读取基础提示。文件用 UTF-8，包内 Markdown 正文合计最多 64 KiB。文件修改后需重启。清空 `STEPBOT_PROMPT_PACK` 可停用。
+
+发送问题后，在项目根目录用 PowerShell 查看请求日志里的系统消息：
+
+```powershell
+$request = Get-Content -Encoding UTF8 .stepbot-logs/model-requests.jsonl -Tail 1 | ConvertFrom-Json
+$request.body.messages[0].content
+```
+
+系统消息依次包含外部内容规则、基础提示、配置片段，以及有内容时的长期记忆、检索规则和当前技能。这个示例里能看到基础提示之后先是「结论、依据」的格式要求，再是保留日期和数字的要求。用日志核对实际发出的顺序。
+
 ## 运行项目测试
 
 在 `.env` 设置 `STEPBOT_TOOL_SHELL=ask`，重启后在 `你：` 后输入「请用 Shell 工具运行 `python -m unittest discover -s tests`」。确认预览里的命令与工作目录后，普通命令行输入 `y`，TUI 点击「确认操作」。
