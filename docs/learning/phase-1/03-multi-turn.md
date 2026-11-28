@@ -34,31 +34,34 @@
 
 ### 1. 为当前问题创建消息
 
-从当前版本的 `Conversation.answer()` 里摘出构造消息的两行。
+下面是把当前问题拼到历史之后的代码。
 
 ```python
-user_message: ChatMessage = {"role": "user", "content": message}
-messages: list[ModelMessage] = [*self.history[self._context_start :], user_message]
+prompt = document_prompt(question, matches) if matches else question
+messages: list[ModelMessage] = [
+    *self.history[self._context_start :], {"role": "user", "content": prompt},
+]
 ```
 
-第一行把用户输入包装成一个带角色的字典。第二行先用 `self.history[self._context_start :]` 从指定索引取到历史列表末尾，再用 `*` 把这些元素逐个放进新列表，最后放入 `user_message`。
+普通对话里 `prompt` 就是用户输入，文档问答会在其中加入检索到的片段。列表用 `self.history[self._context_start :]` 取出一段历史，再用 `*` 把这些元素逐个放进新列表，最后放入本轮的用户消息。
 
 初次启动或刚执行完 `/new` 时，`_context_start` 是 0。当前版本也支持 `/trim`，它会让这次运行从较靠后的历史位置开始取消息。即使做过裁剪，`self.history` 仍保留已经加载和保存的全部问答。
 
 ### 2. 把消息交给模型
 
 ```python
-text, calls = self._read_reply(
-    messages, on_chunk, check_cancelled, definitions, allow_tools=has_tool_calls_remaining
+text, calls = read_model_reply(
+    model, messages, tools=definitions, allow_tools=has_tool_calls_remaining,
+    on_chunk=on_chunk, check_cancelled=check_cancelled,
 )
 ```
 
-`_read_reply()` 返回一个二元组。左边的 `text, calls` 按位置接收两个值，这种写法叫**解包**。这里 `text` 是这次模型响应的文本，`calls` 是模型提出的工具调用列表。普通问答可以直接收到文字，模型请求工具时则会先处理中间调用，再去请求最终回复。完整回复收齐后，才会进入保存步骤。
+`generate_reply()` 调用 `read_model_reply()`，后者返回一个二元组。左边的 `text, calls` 按位置接收两个值，这种写法叫**解包**。这里 `text` 是这次模型响应的文本，`calls` 是模型提出的工具调用列表。普通问答可以直接收到文字，模型请求工具时则会先处理中间调用，再去请求最终回复。完整回复收齐后，才会进入保存步骤。[tool_turn.py](../../../stepbot/tool_turn.py)
 
 ### 3. 先保存数据库，再更新内存
 
 ```python
-self._sessions.append_turn(self.session_id, len(self.history) // 2 + 1, message, reply)
+self._sessions.append_turn(self.session_id, len(self.history) // 2 + 1, user_message["content"], reply)
 self.history.extend((user_message, {"role": "assistant", "content": reply}))
 ```
 

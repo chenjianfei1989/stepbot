@@ -16,7 +16,7 @@
 
 | 阅读顺序 | 关注的位置 | 源码 |
 | --- | --- | --- |
-| 1 | `Conversation.answer()` 的请求循环，以及 `_append_tool_result()` 如何回传结果 | [chat.py](../../../stepbot/chat.py) |
+| 1 | `generate_reply()` 的请求循环，以及 `_append_tool_result()` 如何回传结果 | [tool_turn.py](../../../stepbot/tool_turn.py) |
 | 2 | _stream_content()，看如何按索引组装同批调用 | [model.py](../../../stepbot/model.py) |
 | 3 | ToolRegistry.run()，看参数如何交给工具 | [registry.py](../../../stepbot/tools/registry.py) |
 
@@ -24,13 +24,14 @@
 
 ### 1. 决定本次请求还能否调用工具
 
-当前源码 [chat.py](../../../stepbot/chat.py)
+当前源码 [tool_turn.py](../../../stepbot/tool_turn.py)
 
 ```python
 while True:
     has_tool_calls_remaining = tool_count < MAX_TOOL_CALLS
-    text, calls = self._read_reply(
-        messages, on_chunk, check_cancelled, definitions, allow_tools=has_tool_calls_remaining
+    text, calls = read_model_reply(
+        model, messages, tools=definitions, allow_tools=has_tool_calls_remaining,
+        on_chunk=on_chunk, check_cancelled=check_cancelled,
     )
     replies.append(text)
 ```
@@ -39,7 +40,7 @@ while True:
 
 ### 2. 用调用 ID 对应工具结果
 
-当前源码 [chat.py](../../../stepbot/chat.py)
+当前源码 [tool_turn.py](../../../stepbot/tool_turn.py)
 
 ```python
 messages.append({
@@ -55,7 +56,7 @@ messages.append({
 
 ### `while True` 和显式结束条件
 
-这与 Java 的无限循环类似。读这种代码时，可以先圈出所有 `break` 和 `raise`，再看哪些分支增加计数，确认循环会有限结束。
+这与 Java 的无限循环类似。读这种代码时，可以先圈出所有 `return` 和 `raise`，再看哪些分支增加计数，确认循环会有限结束。
 
 ### 列表与结构化字典的组合
 

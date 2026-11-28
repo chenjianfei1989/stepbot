@@ -17,7 +17,7 @@
 | 阅读顺序 | 关注的位置 | 源码 |
 | --- | --- | --- |
 | 1 | _event_data()、_stream_content()、ModelClient.stream_reply()，顺着网络数据走 | [model.py](../../../stepbot/model.py) |
-| 2 | Conversation._read_reply() 和 answer()，看收集及持久化的边界 | [chat.py](../../../stepbot/chat.py) |
+| 2 | `read_model_reply()` 收集片段，`Conversation.answer()` 保存一轮问答 | [model.py](../../../stepbot/model.py)、[chat.py](../../../stepbot/chat.py) |
 | 3 | _show_reply()，看终端如何逐段打印 | [terminal.py](../../../stepbot/cli/terminal.py) |
 
 ## 核心代码逐段讲解

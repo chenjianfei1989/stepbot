@@ -20,7 +20,7 @@
 | --- | --- | --- |
 | 1 | `_script_tool()` 生成参数说明，`_run_script()` 把子调用交给注册表 | [registry.py](../../../stepbot/tools/registry.py) |
 | 2 | `run_tool_script()` 校验、解析引用并组装输出 | [tool_script.py](../../../stepbot/tool_script.py) |
-| 3 | `Conversation.answer()` 中的 `reserve_calls()` | [chat.py](../../../stepbot/chat.py) |
+| 3 | `generate_reply()` 中的 `reserve_calls()` | [tool_turn.py](../../../stepbot/tool_turn.py) |
 | 4 | 权限、额度、输出和无效引用的验证 | [test_tool_script.py](../../../tests/test_tool_script.py) |
 
 ## 核心代码逐段讲解
@@ -54,7 +54,7 @@ def reserve_calls(count: int) -> bool:
 
 - `self._tools.keys() & SCRIPTABLE_TOOLS` 求两个名称集合的交集，可以类比 Java 的 `Set.retainAll()`。`&` 这里只返回一个新集合。
 - `x if condition else y` 是 Python 条件表达式，作用类似 Java 的 `condition ? x : y`。在字典推导式里，它决定每个参数的值。
-- `nonlocal tool_count` 指向外层 `answer()` 中的局部变量。这样内层函数可以修改外层绑定。Java Lambda 捕获的局部变量要求有效 final，若要修改可使用独立状态对象。
+- `nonlocal tool_count` 指向外层 `generate_reply()` 中的局部变量。这样内层函数可以修改外层绑定。Java Lambda 捕获的局部变量要求有效 final，若要修改可使用独立状态对象。
 - `parameters.items()` 每次给出一个键值对。`for name, value in ...` 直接把键与值解包到两个变量。
 
 ## 最小可运行示例

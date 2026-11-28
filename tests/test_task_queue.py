@@ -8,7 +8,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Event
 from time import monotonic, sleep
-from unittest.mock import ANY, Mock, patch
+from unittest.mock import ANY, Mock, PropertyMock, patch
 
 from stepbot.chat import Conversation
 from stepbot.model import ModelError
@@ -217,6 +217,17 @@ class TaskQueueTests(unittest.TestCase):
         self.assertIsNone(self.store.claim("default", before_append))
         self.assertEqual(self.store.claim("default", current).id, identifier)
         self.assertIsNone(self.store.claim("default", current))
+
+    def test_list_displays_dispatch_error_from_a_single_read(self) -> None:
+        queue = TaskQueue(self.store, Mock(), "default")
+        # 模拟后台线程在终端查询期间恢复连接，下一次读取已经没有错误。
+        with patch.object(
+            TaskQueue, "dispatch_error", new_callable=PropertyMock, create=True,
+            side_effect=["连接暂时不可用。", None],
+        ) as dispatch_error:
+            info = manage_tasks(queue, ["list"])
+        self.assertIn("最近一次派发失败：连接暂时不可用。", info)
+        dispatch_error.assert_called_once_with()
 
     def test_waiting_model_keeps_its_claim_through_heartbeat(self) -> None:
         waiting = Event()

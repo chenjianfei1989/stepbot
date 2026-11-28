@@ -36,8 +36,9 @@ def manage_tasks(queue: TaskQueue, args: list[str]) -> str:
     action, *arguments = args
     if action == "list" and not arguments:
         lines = [_describe(task, " ".join(task.prompt.split())) for task in queue.store.recent()]
-        if queue.dispatch_error:
-            lines.insert(0, f"最近一次派发失败：{terminal_text(queue.dispatch_error)}")
+        dispatch_error = queue.dispatch_error
+        if dispatch_error:
+            lines.insert(0, f"最近一次派发失败：{terminal_text(dispatch_error)}")
         return "\n".join(lines) if lines else "当前工作区没有后台任务。"
     if action == "submit" and len(arguments) == 1:
         identifier = queue.submit(arguments[0].strip())

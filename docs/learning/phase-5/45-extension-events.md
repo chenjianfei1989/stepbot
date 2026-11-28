@@ -13,7 +13,8 @@ StepBot 在一轮进入问答时发出 `turn_started`，取得顶层工具处理
 
 | 阅读位置 | 负责的工作 |
 | --- | --- |
-| [chat.py](../../../stepbot/chat.py) | 在问答、工具和保存的边界发布事件。 |
+| [chat.py](../../../stepbot/chat.py) | 发布问答开始和保存完成事件。 |
+| [tool_turn.py](../../../stepbot/tool_turn.py) | 发布工具执行完成事件。 |
 | [events.py](../../../stepbot/extensions/events.py) | 定义事件对象和订阅分派。 |
 | [event_logger.py](../../../extensions/event_logger.py) | 订阅事件并追加 JSONL。 |
 | [loader.py](../../../stepbot/extensions/loader.py) | 检查事件名称和回调类型。 |

@@ -1,9 +1,7 @@
 """管理当前会话，并协调模型请求、工具调用和问答保存。"""
 
-import json
 from collections.abc import Callable
 from functools import partial
-from time import sleep
 
 from .extensions.events import ExtensionEvent
 from .knowledge.graph import GraphStore
@@ -13,7 +11,7 @@ from .knowledge.memory_commands import manage_memories, parse_memory_command
 from .knowledge.retrieval.commands import manage_documents, parse_document_command
 from .knowledge.retrieval.index import DocumentIndex
 from .knowledge.retrieval.text import Match
-from .model import ChatMessage, ModelClient, ModelError, ModelMessage, ToolCall, read_model_reply
+from .model import ChatMessage, ModelClient, ModelMessage
 from .prompts import build_system_message, document_prompt
 from .scheduling.commands import manage_schedule, parse_schedule_command
 from .scheduling.recurring import RecurringScheduler
@@ -23,11 +21,10 @@ from .skills.commands import manage_skills, parse_skills_command
 from .skills.local import LocalSkills
 from .tasks.commands import manage_tasks, parse_tasks_command
 from .tasks.worker import TaskQueue
-from .tool_safety import EXTERNAL_CONTENT_GUIDANCE, find_suspicious_instructions, terminal_text
+from .tool_safety import find_suspicious_instructions, terminal_text
+from .tool_turn import generate_reply
 from .tools import ToolActivity, ToolRegistry, ToolProposal
-from .turn import TurnCancelled, TurnControl
-
-MAX_TOOL_CALLS = 5
+from .turn import TurnControl
 
 
 class Conversation:
@@ -192,68 +189,15 @@ class Conversation:
         )
         if context is not None:
             messages.insert(0, context)
-        definitions = self._tools.definitions()
-        replies: list[str] = []
-        tool_count = 0
         warnings = tuple(dict.fromkeys(
             warning for match in matches for warning in find_suspicious_instructions(match.chunk.text)
         ))
         if warnings and on_tool is not None:
             on_tool(ToolActivity("local_documents", {"result": f"检索到 {len(matches)} 个片段"}, warnings))
-        external_warning = bool(warnings)
-
-        def reserve_calls(count: int) -> bool:
-            """让普通调用和脚本子调用共用本轮的次数上限。"""
-            nonlocal tool_count
-            if tool_count + count > MAX_TOOL_CALLS:
-                return False
-            tool_count += count
-            return True
-
-        try:
-            while True:
-                # definitions 列出已启用的工具。这里判断本轮是否还剩调用次数。
-                has_tool_calls_remaining = tool_count < MAX_TOOL_CALLS
-                text, calls = read_model_reply(
-                    self._model, messages, tools=definitions, allow_tools=has_tool_calls_remaining,
-                    on_chunk=on_chunk, check_cancelled=check_cancelled,
-                )
-                replies.append(text)
-                if not calls:
-                    if not text.strip():
-                        if tool_count:
-                            raise ModelError("模型服务没有根据工具结果返回文本回复。")
-                        raise ModelError("模型服务没有返回文本回复。")
-                    break
-                if not definitions:
-                    raise ModelError("模型请求了工具调用，但当前未启用工具。")
-                if not has_tool_calls_remaining:
-                    raise ModelError(f"本轮已达到 {MAX_TOOL_CALLS} 次工具调用上限。")
-                messages.append({"role": "assistant", "content": text or None, "tool_calls": calls})
-                for call in calls:
-                    if check_cancelled is not None:
-                        check_cancelled()
-                    if reserve_calls(1):
-                        result = self._tools.run(
-                            call, wait=control.wait if control else sleep, approve_tool=approve_tool,
-                            check_cancelled=check_cancelled,
-                            reserve_calls=reserve_calls,
-                            external_warning=external_warning,
-                            on_activity=on_tool,
-                        )
-                    else:
-                        result = {"error": f"本轮已达到 {MAX_TOOL_CALLS} 次工具调用上限，该请求未执行。"}
-                    self._tools.emit_extension_event(ExtensionEvent(
-                        "tool_finished", session_id, tool_name=call["function"]["name"], success="error" not in result,
-                    ))
-                    if check_cancelled is not None:
-                        check_cancelled()
-                    found_warning = self._append_tool_result(messages, call, result, on_tool)
-                    external_warning = external_warning or found_warning
-        except KeyboardInterrupt:
-            raise TurnCancelled from None
-
-        reply = "".join(replies)
+        reply = generate_reply(
+            self._model, self._tools, messages, session_id=session_id, control=control,
+            on_chunk=on_chunk, on_tool=on_tool, approve_tool=approve_tool, external_warning=bool(warnings),
+        )
         if matches:
             sources = "\n\n检索来源\n" + "\n".join(
                 f"[{number}] {terminal_text(match.citation)}" for number, match in enumerate(matches, 1)
@@ -272,31 +216,3 @@ class Conversation:
         self._sessions.append_turn(self.session_id, len(self.history) // 2 + 1, user_message["content"], reply)
         self.history.extend((user_message, {"role": "assistant", "content": reply}))
         self._tools.emit_extension_event(ExtensionEvent("turn_saved", self.session_id))
-
-    def _append_tool_result(
-        self,
-        messages: list[ModelMessage],
-        call: ToolCall,
-        result: dict[str, str],
-        on_tool: Callable[[ToolActivity], None] | None,
-    ) -> bool:
-        """标记来源、通知终端并追加工具消息，返回本次是否发现可疑内容。"""
-        tool_name = call["function"]["name"]
-        payload: dict[str, object] = dict(result)
-        warnings: tuple[str, ...] = ()
-        if "result" in result and self._tools.has_external_output(tool_name):
-            warnings = find_suspicious_instructions(result["result"])
-            payload["external_content"] = {
-                "source": tool_name, "trusted": False, "warnings": warnings,
-            }
-            if messages[0]["role"] != "system":
-                # 来源说明由程序添加，外部文本始终保留在工具消息里。
-                messages.insert(0, {"role": "system", "content": EXTERNAL_CONTENT_GUIDANCE})
-        if on_tool is not None:
-            on_tool(ToolActivity(tool_name, result, warnings))
-        messages.append({
-            "role": "tool",
-            "tool_call_id": call["id"],
-            "content": json.dumps(payload, ensure_ascii=False),
-        })
-        return bool(warnings)

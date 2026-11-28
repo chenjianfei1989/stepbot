@@ -10,7 +10,7 @@
 
 ## 功能是怎么跑起来的
 
-终端启动时展示哪些工具已注册。工具实际执行后，`Conversation.answer()` 通过回调发出活动对象。终端或 TUI 收到该对象后展示结果，模型仍会单独收到结构化工具结果并生成最终答复。
+终端启动时展示哪些工具已注册。工具实际执行后，`_append_tool_result()` 通过回调发出活动对象。终端或 TUI 收到该对象后展示结果，模型仍会单独收到结构化工具结果并生成最终答复。
 
 ## 核心代码位置
 
@@ -18,7 +18,7 @@
 | --- | --- | --- |
 | 1 | 普通命令行的队列分流和 --once 输出 | [terminal.py](../../../stepbot/cli/terminal.py) |
 | 2 | ToolActivity._summary() 和 __str__()，看提示如何生成 | [activity.py](../../../stepbot/tools/activity.py) |
-| 3 | Conversation.answer()，找出调用回调的时机 | [chat.py](../../../stepbot/chat.py) |
+| 3 | `_append_tool_result()`，找出调用回调的时机 | [tool_turn.py](../../../stepbot/tool_turn.py) |
 | 4 | ChatApp._show_tool()，看 TUI 状态 | [tui.py](../../../stepbot/cli/tui.py) |
 
 ## 核心代码逐段讲解

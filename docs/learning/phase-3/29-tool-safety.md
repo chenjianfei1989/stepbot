@@ -10,14 +10,14 @@
 
 ## 功能是怎么跑起来的
 
-工具注册时用 `external_output` 标明结果可能来自外部内容。读取成功后，`Conversation._append_tool_result()` 保留工具结果，再添加 `external_content` 字段。模型在本轮第一次收到这种结果时，还会收到一条由程序生成的系统说明。规则命中后，终端显示提示，本轮后续高风险操作的审批预览也会展示提醒。
+工具注册时用 `external_output` 标明结果可能来自外部内容。读取成功后，`_append_tool_result()` 保留工具结果，再添加 `external_content` 字段。模型在本轮第一次收到这种结果时，还会收到一条由程序生成的系统说明。规则命中后，终端显示提示，本轮后续高风险操作的审批预览也会展示提醒。
 
 ## 核心代码位置
 
 | 阅读顺序 | 关注的位置 | 源码 |
 | --- | --- | --- |
 | 1 | `Tool.external_output`、`has_external_output()`、`ToolRegistry.run()` | [types.py](../../../stepbot/tools/types.py) · [registry.py](../../../stepbot/tools/registry.py) |
-| 2 | `_append_tool_result()` 追加来源标记和工具消息，`answer()` 记录本轮是否出现提醒 | [chat.py](../../../stepbot/chat.py) |
+| 2 | `_append_tool_result()` 追加来源标记和工具消息，`generate_reply()` 记录本轮是否出现提醒 | [tool_turn.py](../../../stepbot/tool_turn.py) |
 | 3 | `find_suspicious_instructions()`、`terminal_text()` | [tool_safety.py](../../../stepbot/tool_safety.py) |
 | 4 | 模拟模型读文件、提出写入请求、用户拒绝的验证 | [test_tool_safety.py](../../../tests/test_tool_safety.py) |
 
