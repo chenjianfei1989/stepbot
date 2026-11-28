@@ -157,9 +157,10 @@ class Conversation:
 
         try:
             while True:
-                allow_tools = tool_count < MAX_TOOL_CALLS
+                # definitions 列出已启用的工具。这里判断本轮是否还剩调用次数。
+                has_tool_calls_remaining = tool_count < MAX_TOOL_CALLS
                 text, calls = self._read_reply(
-                    messages, on_chunk, check_cancelled, definitions, allow_tools=allow_tools
+                    messages, on_chunk, check_cancelled, definitions, allow_tools=has_tool_calls_remaining
                 )
                 replies.append(text)
                 if not calls:
@@ -170,13 +171,12 @@ class Conversation:
                     break
                 if not definitions:
                     raise ModelError("模型请求了工具调用，但当前未启用工具。")
-                if not allow_tools:
+                if not has_tool_calls_remaining:
                     raise ModelError(f"本轮已达到 {MAX_TOOL_CALLS} 次工具调用上限。")
                 messages.append({"role": "assistant", "content": text or None, "tool_calls": calls})
                 for call in calls:
                     if check_cancelled is not None:
                         check_cancelled()
-                    tool_name = call["function"]["name"]
                     if reserve_calls(1):
                         result = self._tools.run(
                             call, wait=control.wait if control else sleep, approve_tool=approve_tool,
@@ -188,26 +188,8 @@ class Conversation:
                         result = {"error": f"本轮已达到 {MAX_TOOL_CALLS} 次工具调用上限，该请求未执行。"}
                     if check_cancelled is not None:
                         check_cancelled()
-                    payload: dict[str, object] = dict(result)
-                    warnings = ()
-                    if "result" in result and self._tools.has_external_output(tool_name):
-                        warnings = find_suspicious_instructions(result["result"])
-                        external_warning = external_warning or bool(warnings)
-                        payload["external_content"] = {
-                            "source": tool_name, "trusted": False, "warnings": warnings,
-                        }
-                        if messages[0]["role"] != "system":
-                            # 来源说明由程序添加，外部文本始终保留在工具消息里。
-                            messages.insert(0, {"role": "system", "content": EXTERNAL_CONTENT_GUIDANCE})
-                    if on_tool is not None:
-                        on_tool(ToolActivity(tool_name, result, warnings))
-                    messages.append(
-                        {
-                            "role": "tool",
-                            "tool_call_id": call["id"],
-                            "content": json.dumps(payload, ensure_ascii=False),
-                        }
-                    )
+                    found_warning = self._append_tool_result(messages, call, result, on_tool)
+                    external_warning = external_warning or found_warning
         except KeyboardInterrupt:
             raise TurnCancelled from None
 
@@ -218,6 +200,34 @@ class Conversation:
         self._sessions.append_turn(self.session_id, len(self.history) // 2 + 1, message, reply)
         self.history.extend((user_message, {"role": "assistant", "content": reply}))
         return reply
+
+    def _append_tool_result(
+        self,
+        messages: list[ModelMessage],
+        call: ToolCall,
+        result: dict[str, str],
+        on_tool: Callable[[ToolActivity], None] | None,
+    ) -> bool:
+        """标记来源、通知终端并追加工具消息，返回本次是否发现可疑内容。"""
+        tool_name = call["function"]["name"]
+        payload: dict[str, object] = dict(result)
+        warnings: tuple[str, ...] = ()
+        if "result" in result and self._tools.has_external_output(tool_name):
+            warnings = find_suspicious_instructions(result["result"])
+            payload["external_content"] = {
+                "source": tool_name, "trusted": False, "warnings": warnings,
+            }
+            if messages[0]["role"] != "system":
+                # 来源说明由程序添加，外部文本始终保留在工具消息里。
+                messages.insert(0, {"role": "system", "content": EXTERNAL_CONTENT_GUIDANCE})
+        if on_tool is not None:
+            on_tool(ToolActivity(tool_name, result, warnings))
+        messages.append({
+            "role": "tool",
+            "tool_call_id": call["id"],
+            "content": json.dumps(payload, ensure_ascii=False),
+        })
+        return bool(warnings)
 
     def _read_reply(
         self,

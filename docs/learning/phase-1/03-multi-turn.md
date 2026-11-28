@@ -49,7 +49,7 @@ messages: list[ModelMessage] = [*self.history[self._context_start :], user_messa
 
 ```python
 text, calls = self._read_reply(
-    messages, on_chunk, check_cancelled, definitions, allow_tools=allow_tools
+    messages, on_chunk, check_cancelled, definitions, allow_tools=has_tool_calls_remaining
 )
 ```
 

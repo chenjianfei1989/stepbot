@@ -10,14 +10,14 @@
 
 ## 功能是怎么跑起来的
 
-工具注册时用 `external_output` 标明结果可能来自外部内容。读取成功后，`Conversation.answer()` 保留工具结果，再添加 `external_content` 字段。模型在本轮第一次收到这种结果时，还会收到一条由程序生成的系统说明。规则命中后，终端显示提示，本轮后续高风险操作的审批预览也会展示提醒。
+工具注册时用 `external_output` 标明结果可能来自外部内容。读取成功后，`Conversation._append_tool_result()` 保留工具结果，再添加 `external_content` 字段。模型在本轮第一次收到这种结果时，还会收到一条由程序生成的系统说明。规则命中后，终端显示提示，本轮后续高风险操作的审批预览也会展示提醒。
 
 ## 核心代码位置
 
 | 阅读顺序 | 关注的位置 | 源码 |
 | --- | --- | --- |
 | 1 | `Tool.external_output`、`has_external_output()`、`ToolRegistry.run()` | [types.py](../../../stepbot/tools/types.py) · [registry.py](../../../stepbot/tools/registry.py) |
-| 2 | `Conversation.answer()` 追加来源标记和工具消息 | [chat.py](../../../stepbot/chat.py) |
+| 2 | `_append_tool_result()` 追加来源标记和工具消息，`answer()` 记录本轮是否出现提醒 | [chat.py](../../../stepbot/chat.py) |
 | 3 | `find_suspicious_instructions()`、`terminal_text()` | [tool_safety.py](../../../stepbot/tool_safety.py) |
 | 4 | 模拟模型读文件、提出写入请求、用户拒绝的验证 | [test_tool_safety.py](../../../tests/test_tool_safety.py) |
 
@@ -27,10 +27,9 @@
 
 ```python
 payload: dict[str, object] = dict(result)
-warnings = ()
+warnings: tuple[str, ...] = ()
 if "result" in result and self._tools.has_external_output(tool_name):
     warnings = find_suspicious_instructions(result["result"])
-    external_warning = external_warning or bool(warnings)
     payload["external_content"] = {
         "source": tool_name, "trusted": False, "warnings": warnings,
     }
@@ -51,7 +50,7 @@ return tuple(label for label, pattern in _INDICATORS if pattern.search(visible))
 ## Python 语法专题
 
 - `dict(result)` 创建浅拷贝，类似 Java 的 `new HashMap<>(result)`。添加来源字段只会改新字典。
-- `external_warning or bool(warnings)` 只要本轮曾命中一次就保持为真。空元组是假的，非空元组是真的。
+- `_append_tool_result()` 用 `bool(warnings)` 报告本次是否命中。空元组是假的，非空元组是真的。主循环用 `external_warning or found_warning` 记录本轮是否曾命中。
 - `re.compile(...)` 可类比 Java 的 `Pattern.compile(...)`。`pattern.search()` 在整段文字里找匹配，类似 `matcher(text).find()`。
 - `tuple(label for ... if ...)` 把满足条件的规则名称按顺序收集成元组。终端渲染时另外用 `terminal_text()` 显示不可见控制字符的转义形式。
 

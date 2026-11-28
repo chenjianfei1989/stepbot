@@ -5,7 +5,7 @@
 ## 本节讲解内容
 
 - 每次模型响应可以包含多项调用。当前版本按调用索引收集流式片段，再按顺序执行同批请求。
-- 每个结果都带回原来的调用 ID。调用上限按实际执行次数计算，每轮最多五次。达到上限后请求模型给出最终回复。
+- 每个结果都带回原来的调用 ID。普通调用与脚本子步骤共用每轮五次的额度。达到上限后请求模型给出最终回复。
 - 工具请求与结果在本轮内继续传给模型。完成时持久化一对用户与助手消息，中间工具记录仍属于本轮运行过程。
 
 ## 功能是怎么跑起来的
@@ -16,7 +16,7 @@
 
 | 阅读顺序 | 关注的位置 | 源码 |
 | --- | --- | --- |
-| 1 | Conversation.answer()，看请求循环和调用上限 | [chat.py](../../../stepbot/chat.py) |
+| 1 | `Conversation.answer()` 的请求循环，以及 `_append_tool_result()` 如何回传结果 | [chat.py](../../../stepbot/chat.py) |
 | 2 | _stream_content()，看如何按索引组装同批调用 | [model.py](../../../stepbot/model.py) |
 | 3 | ToolRegistry.run()，看参数如何交给工具 | [registry.py](../../../stepbot/tools/registry.py) |
 
@@ -28,30 +28,28 @@
 
 ```python
 while True:
-    allow_tools = tool_count < MAX_TOOL_CALLS
+    has_tool_calls_remaining = tool_count < MAX_TOOL_CALLS
     text, calls = self._read_reply(
-        messages, on_chunk, check_cancelled, definitions, allow_tools=allow_tools
+        messages, on_chunk, check_cancelled, definitions, allow_tools=has_tool_calls_remaining
     )
     replies.append(text)
 ```
 
-`tool_count` 统计这一轮已经执行的调用。到达 5 次后，程序继续发一次请求，但告知模型只生成最终文字。模型主动给出文字时也可提前结束。
+`tool_count` 统计这一轮已占用的调用额度，包含脚本预留的子步骤。`has_tool_calls_remaining` 是本轮还有没有调用额度的布尔值。`definitions` 保存已启用工具及其参数说明。到达 5 次后，程序继续发一次请求，告知模型生成最终文字。模型主动给出文字时也可提前结束。
 
 ### 2. 用调用 ID 对应工具结果
 
 当前源码 [chat.py](../../../stepbot/chat.py)
 
 ```python
-messages.append(
-    {
-        "role": "tool",
-        "tool_call_id": call["id"],
-        "content": json.dumps(result, ensure_ascii=False),
-    }
-)
+messages.append({
+    "role": "tool",
+    "tool_call_id": call["id"],
+    "content": json.dumps(payload, ensure_ascii=False),
+})
 ```
 
-工具输出写入 `role: tool` 消息。同批有多个调用时，每个结果都带自己的 ID。超额的调用也收到一条未执行的结果，模型可以知道该项没有成功。
+`_append_tool_result()` 将工具输出及其来源信息写入 `role: tool` 消息。同批有多个调用时，每个结果都带自己的 ID。超额的调用也收到一条未执行的结果，模型可以知道该项没有成功。
 
 ## Python 语法专题
 
