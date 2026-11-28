@@ -12,6 +12,7 @@ from urllib.request import Request, urlopen
 
 from .config import DEFAULT_PROFILE, ConfigError, model_config_names, read_settings, validate_api_base
 from .model_request_log import log_model_request
+from .runtime_log import log_operation
 
 REQUEST_TIMEOUT = 30
 
@@ -221,6 +222,19 @@ class ModelClient:
         allow_tools: bool = True,
     ) -> Generator[str | ToolCall, None, None]:
         """把当前消息列表发给模型，依次返回文本片段或完整工具调用。"""
+        with log_operation("model_request"):
+            yield from self._stream_reply(
+                messages, check_cancelled=check_cancelled, tools=tools, allow_tools=allow_tools,
+            )
+
+    def _stream_reply(
+        self,
+        messages: list[ModelMessage],
+        *,
+        check_cancelled: Callable[[], None] | None,
+        tools: list[dict[str, object]] | None,
+        allow_tools: bool,
+    ) -> Generator[str | ToolCall, None, None]:
         body = {"model": self._model, "messages": messages, "stream": True}
         if tools:
             body["tools"] = tools

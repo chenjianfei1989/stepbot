@@ -5,6 +5,7 @@ from contextlib import closing, contextmanager
 from threading import Event, Thread
 
 from ..model import ModelClient, ModelError
+from ..runtime_log import log_operation, log_task_change, trace_run
 from ..session import SessionError
 from .store import ClaimedTask, TaskStore
 
@@ -48,6 +49,7 @@ class TaskQueue:
         if not prompt or len(prompt) > _MAX_PROMPT_CHARS:
             raise SessionError(f"请输入 1 到 {_MAX_PROMPT_CHARS} 个字符作为后台任务的问题。")
         identifier = self.store.add(self._profile, prompt)
+        log_task_change("task_submitted", identifier)
         self._wake.set()
         return identifier
 
@@ -61,10 +63,13 @@ class TaskQueue:
             if self.store.get(identifier).state not in ("queued", "running"):
                 raise SessionError(f"后台任务 T{identifier} 已结束，无法追加说明。")
             raise SessionError(f"问题与补充说明合计最多 {_MAX_PROMPT_CHARS} 个字符。")
+        log_task_change("task_appended", identifier)
         self._wake.set()
 
     def cancel(self, identifier: int) -> None:
-        if not self.store.cancel(identifier) and self.store.get(identifier).state != "cancelled":
+        if self.store.cancel(identifier):
+            log_task_change("task_cancelled", identifier)
+        elif self.store.get(identifier).state != "cancelled":
             raise SessionError(f"后台任务 T{identifier} 已结束，无法取消。")
 
     def _work(self) -> None:
@@ -83,8 +88,9 @@ class TaskQueue:
             self._run_task(claimed)
 
     def _run_task(self, task: ClaimedTask) -> None:
-        with self._keep_lease(task) as lease_lost:
-            self._run_claimed_task(task, lease_lost)
+        with trace_run(task_id=task.id), log_operation("task_run") as operation:
+            with self._keep_lease(task) as lease_lost:
+                operation.status = self._run_claimed_task(task, lease_lost)
 
     @contextmanager
     def _keep_lease(self, task: ClaimedTask) -> Iterator[Event]:
@@ -110,23 +116,23 @@ class TaskQueue:
             stop.set()
             worker.join()
 
-    def _run_claimed_task(self, task: ClaimedTask, lease_lost: Event) -> None:
+    def _run_claimed_task(self, task: ClaimedTask, lease_lost: Event) -> str:
         try:
             outcome = self._generate(task, lease_lost)
             state = "completed"
         except _TaskSuperseded:
-            return
+            return "interrupted"
         except ModelError as error:
             outcome = str(error)
             state = "failed"
         # 写入失败时只重试保存，避免重新向模型发同一个问题。
         while not lease_lost.is_set():
             try:
-                self.store.finish(task, state, outcome)
-                return
+                return state if self.store.finish(task, state, outcome) else "interrupted"
             except SessionError:
                 if self._stop.wait(_POLL_SECONDS):
-                    return
+                    return "deferred"
+        return "interrupted"
 
     def _generate(self, task: ClaimedTask, lease_lost: Event) -> str:
         def check_current() -> None:

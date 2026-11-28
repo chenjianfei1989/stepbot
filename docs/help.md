@@ -52,6 +52,19 @@ Get-Content -Encoding UTF8 .stepbot-logs/model-requests.jsonl -Tail 1 |
 
 日志只写请求体，认证请求头中的 API Key 不在其中。请求体可能包含你的会话、长期记忆、检索片段和工具结果，请留在本机。日志会持续追加，文件已加入 Git 忽略规则。
 
+## 查询结构化运行日志
+
+完成一次使用计算器的问答，或运行一条后台任务后，在 PowerShell 执行：
+
+```powershell
+uv run python main.py --diagnose
+uv run python main.py --diagnose T1
+```
+
+第一条列出最近 30 条运行记录。第二条按后台任务编号查询，把 `T1` 换成实际编号。也可传入启动时显示的会话 ID，或日志中的 `id`、`trace_id`。用相同的 `trace_id` 可以找到同一轮的模型请求与工具调用。记录含 `parent_id` 时，它指向发起子调用的操作，例如调用专用 Agent 的工具。
+
+诊断结果以 JSON Lines 输出，查询无需连接模型或 MySQL。它只读取 `.stepbot-logs/runtime.jsonl`。这个文件保留时间、状态、耗时、工具名和关联 ID。密钥、连接地址、问题、回复、工具参数和异常正文属于请求或结果内容，均不写入运行日志。上面的 `model-requests.jsonl` 仍用于查看原始请求体。
+
 ### 查看和管理长期记忆
 
 在 `你：` 后或 TUI 里输入以下命令。先用列表或搜索找到 ID，再用实际 ID 更新或删除指定记忆。

@@ -206,7 +206,7 @@ class TaskStore:
                 (self._workspace, task.id, task.revision),
             )
 
-    def finish(self, task: ClaimedTask, state: str, outcome: str) -> None:
+    def finish(self, task: ClaimedTask, state: str, outcome: str) -> bool:
         """只有当前有效租约可以保存回复或错误。"""
         with self._cursor() as cursor:
             cursor.execute(
@@ -214,3 +214,4 @@ class TaskStore:
                 f"WHERE {_ACTIVE_CLAIM}",
                 (state, outcome, self._workspace, task.id, task.revision),
             )
+            return cursor.rowcount == 1

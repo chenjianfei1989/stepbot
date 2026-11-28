@@ -1,6 +1,7 @@
 """并行运行已确认的子任务，保留各自的执行结果。"""
 
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextvars import copy_context
 from dataclasses import replace
 from threading import Lock
 from typing import TYPE_CHECKING
@@ -43,7 +44,7 @@ def run_batch(assignments: list["Assignment"], context: ToolContext) -> list[dic
         for number, assignment in enumerate(assignments, 1):
             if report is not None:
                 report(f"子任务 {number}（{assignment.agent.name}）运行中")
-            pending[workers.submit(assignment.run, child_context)] = number, assignment.agent.name
+            pending[workers.submit(copy_context().run, assignment.run, child_context)] = number, assignment.agent.name
         for future in as_completed(pending):
             number, agent = pending[future]
             try:

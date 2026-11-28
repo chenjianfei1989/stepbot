@@ -4,6 +4,7 @@ import argparse
 from pathlib import Path
 
 from ..config import DEFAULT_PROFILE
+from ..runtime_log import DIAGNOSTIC_ID
 
 
 def parse_args() -> argparse.Namespace:
@@ -23,12 +24,18 @@ def parse_args() -> argparse.Namespace:
     )
     mode.add_argument("--tui", action="store_true", help="打开支持多行编辑和历史浏览的终端界面")
     mode.add_argument(
+        "--diagnose", nargs="?", const="recent", metavar="ID",
+        help="查看最近的运行日志，或按事件、追踪、会话、任务 ID 查询",
+    )
+    mode.add_argument(
         "--browser", nargs="?", const="chromium", choices=("chromium", "msedge", "chrome"),
         help="打开浏览器测试命令行，可选用本机 Edge 或 Chrome",
     )
     mode.add_argument("--transcribe", type=Path, metavar="音频文件", help="在本机将音频转成文字后退出")
     parser.add_argument("--audio-model", type=Path, metavar="目录", help="指定本地转写模型目录，配合 --transcribe 使用")
     args = parser.parse_args()
+    if args.diagnose is not None and args.diagnose != "recent" and not DIAGNOSTIC_ID.fullmatch(args.diagnose):
+        parser.error("--diagnose 需要 32 位小写十六进制 ID 或 T 开头的任务编号")
     if args.audio_model is not None and args.transcribe is None:
         parser.error("--audio-model 需要和 --transcribe 一起使用")
     if args.resume is not None:
@@ -40,4 +47,6 @@ def parse_args() -> argparse.Namespace:
             parser.error("--browser 不能和 --resume 一起使用")
         if args.transcribe is not None:
             parser.error("--transcribe 不能和 --resume 一起使用")
+        if args.diagnose is not None:
+            parser.error("--diagnose 不能和 --resume 一起使用")
     return args

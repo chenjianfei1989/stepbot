@@ -21,12 +21,15 @@ from ..tasks.worker import TaskQueue
 from ..tools import ToolRegistry, workspace
 from .admin import run_configuration, run_credentials
 from .arguments import parse_args
+from .diagnostics import run_diagnostics
 from .terminal import read_once_question, run_interactive, run_once
 
 
 def main() -> int:
     """准备所需资源，然后进入用户选择的启动模式。"""
     args = parse_args()
+    if args.diagnose is not None:
+        return run_diagnostics(args.diagnose)
     if args.credentials:
         return run_credentials(args.credentials, args.profile)
     if args.configure:

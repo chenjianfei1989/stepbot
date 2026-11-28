@@ -11,6 +11,7 @@ from ..extensions.events import EventSubscription, ExtensionEvent, publish_event
 from ..extensions.services import ServiceRegistration
 from ..model import ToolCall
 from ..mcp.tools import REMOTE_MCP_TOOL_PREFIX
+from ..runtime_log import log_operation
 from ..tool_safety import EXTERNAL_APPROVAL_NOTICE
 from ..tool_script import MAX_SCRIPT_ARGUMENT_CHARS, MAX_SCRIPT_STEPS, ToolScriptError, run_tool_script
 from .activity import ToolActivity
@@ -208,11 +209,31 @@ class ToolRegistry:
         on_activity: Callable[[ToolActivity], None] | None = None,
     ) -> dict[str, str]:
         """按名称找到已启用的工具，解析参数后返回结果或错误。"""
-        function = call["function"]
-        tool = self._tools.get(function["name"])
+        tool = self._tools.get(call["function"]["name"])
+        with log_operation("tool_call", tool_name=tool.name if tool else "unregistered") as operation:
+            result = self._execute(
+                tool, call["function"]["arguments"], wait=wait, approve_tool=approve_tool,
+                check_cancelled=check_cancelled, reserve_calls=reserve_calls,
+                external_warning=external_warning, on_activity=on_activity,
+            )
+            if "error" in result:
+                operation.status = "failed"
+            return result
+
+    def _execute(
+        self,
+        tool: Tool | None,
+        raw_arguments: str,
+        *,
+        wait: Callable[[int], None],
+        approve_tool: Callable[[ToolProposal], bool] | None,
+        check_cancelled: Callable[[], None] | None,
+        reserve_calls: Callable[[int], bool] | None,
+        external_warning: bool,
+        on_activity: Callable[[ToolActivity], None] | None,
+    ) -> dict[str, str]:
         if tool is None:
             return {"error": "该工具未注册或未启用。"}
-        raw_arguments = function["arguments"]
         if len(raw_arguments) > tool.max_argument_chars:
             return {"error": f"工具参数必须是长度不超过 {tool.max_argument_chars} 字符的 JSON 对象。"}
         try:

@@ -13,6 +13,7 @@ from .knowledge.retrieval.index import DocumentIndex
 from .knowledge.retrieval.text import Match
 from .model import ChatMessage, ModelClient, ModelMessage
 from .prompts import build_system_message, document_prompt
+from .runtime_log import trace_run
 from .scheduling.commands import manage_schedule, parse_schedule_command
 from .scheduling.recurring import RecurringScheduler
 from .scheduling.scheduler import Scheduler
@@ -194,10 +195,11 @@ class Conversation:
         ))
         if warnings and on_tool is not None:
             on_tool(ToolActivity("local_documents", {"result": f"检索到 {len(matches)} 个片段"}, warnings))
-        reply = generate_reply(
-            self._model, self._tools, messages, session_id=session_id, control=control,
-            on_chunk=on_chunk, on_tool=on_tool, approve_tool=approve_tool, external_warning=bool(warnings),
-        )
+        with trace_run(session_id=session_id):
+            reply = generate_reply(
+                self._model, self._tools, messages, session_id=session_id, control=control,
+                on_chunk=on_chunk, on_tool=on_tool, approve_tool=approve_tool, external_warning=bool(warnings),
+            )
         if matches:
             sources = "\n\n检索来源\n" + "\n".join(
                 f"[{number}] {terminal_text(match.citation)}" for number, match in enumerate(matches, 1)
