@@ -14,6 +14,7 @@ from ..config import (
     LOCAL_MCP_SETTING,
     MANAGE_FILES_SETTING,
     PATCH_FILE_SETTING,
+    PYTHON_EXTENSIONS_SETTING,
     PYTHON_SETTING,
     READ_FILE_SETTING,
     REMOTE_MCP_SETTING,
@@ -31,10 +32,12 @@ from ..config import (
     parse_wait_limit,
     read_settings,
 )
+from ..extensions import EXTENSION_TOOL_PREFIX
 from ..model import REQUEST_TIMEOUT, ToolCall
 from ..mcp.tools import REMOTE_MCP_TOOL_PREFIX
 from ..tool_safety import EXTERNAL_APPROVAL_NOTICE
 from ..tool_script import MAX_SCRIPT_ARGUMENT_CHARS, MAX_SCRIPT_STEPS, ToolScriptError, run_tool_script
+from . import workspace
 from .builtin import CALCULATOR, CURRENT_DATETIME, WAIT_TOOL_NAME, _wait_seconds
 from .execution_tools import PYTHON_INFO, RUN_PYTHON, RUN_SHELL
 from .file_changes import DELETE_FILE, MOVE_FILE, PATCH_TEXT, WRITE_TEXT
@@ -182,6 +185,13 @@ class ToolRegistry:
             if remote_mcp_permission == "ask":
                 ask_tools.update(tool.name for tool in remote_tools)
 
+        if settings[PYTHON_EXTENSIONS_SETTING].strip():
+            from ..extensions.loader import load_extension_tools
+
+            extension_tools = load_extension_tools(workspace.WORKSPACE_ROOT, settings[PYTHON_EXTENSIONS_SETTING])
+            tools.extend(extension_tools)
+            ask_tools.update(tool.name for tool in extension_tools)
+
         script_permission = parse_tool_permission(TOOL_SCRIPT_SETTING, settings[TOOL_SCRIPT_SETTING])
         registry = cls(*tools, ask_tools=frozenset(ask_tools), script_permission=script_permission)
         if settings_tool in tools:
@@ -251,6 +261,9 @@ class ToolRegistry:
         else:
             remote_state = "已启用"
         states.append(f"远程 MCP：{remote_state}")
+        has_extension_tools = any(name.startswith(EXTENSION_TOOL_PREFIX) for name in self._tools)
+        extension_state = "执行前确认" if has_extension_tools else "已停用"
+        states.append(f"Python 扩展：{extension_state}")
         return " · ".join(states)
 
     def run(

@@ -240,6 +240,16 @@ STEPBOT_MCP_REMOTE_TOKEN=
 uv run --extra mcp python -B -m unittest discover -s tests -p test_remote_mcp.py -v
 ```
 
+## 加载 Python 扩展
+
+在项目 `.env` 设置 `STEPBOT_PYTHON_EXTENSIONS=text_stats`，从项目根目录运行 `uv run python main.py`。启动时会加载 `extensions/text_stats.py`。终端应显示「Python 扩展：执行前确认」。
+
+在 `你：` 后输入「请用 Python 扩展工具统计原文 Python Java 的字符数和词数」。看到 `ext_text_stats_count` 的参数预览后输入 `y`。工具应返回 `{"characters": 11, "words": 2}`。空格计入字符数，词数按空白分隔。输入 `n` 可拒绝本次调用。
+
+自己的扩展放在启动目录的 `extensions/<模块名>.py`，模块名以小写英文字母开头，可包含小写字母、数字和下划线。可以用英文逗号配置多个模块。每个模块提供 `register_tools()`，返回 `Tool` 对象的列表或元组。工具名由 `ext_<模块名>_<工具名>` 组成，处理函数接收参数字典和 `ToolContext`，返回字符串或抛出 `ToolError`。
+
+扩展在 StepBot 进程内运行，模块顶层代码会在加载时执行。配置时只填写自己审阅并信任的本地模块。工具调用沿用终端审批，工具结果按外部内容处理。清空配置并重启可停用扩展。
+
 ## 运行项目测试
 
 在 `.env` 设置 `STEPBOT_TOOL_SHELL=ask`，重启后在 `你：` 后输入「请用 Shell 工具运行 `python -m unittest discover -s tests`」。确认预览里的命令与工作目录后，普通命令行输入 `y`，TUI 点击「确认操作」。
