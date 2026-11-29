@@ -25,6 +25,8 @@
 
 ## 第二阶段 · Agent 循环与文件工具
 
+[第二阶段开发文档](../phase-2.md)
+
 12. [注册并调用内置计算器](phase-2/12-calculator.md)
 13. [显示工具开关和调用结果](phase-2/13-tool-activity.md)
 14. [同一轮中的连续工具调用](phase-2/14-tool-loop.md)
@@ -49,6 +51,8 @@
 
 ## 第四阶段 · 记忆、检索与多媒体
 
+[第四阶段开发文档](../phase-4.md)
+
 30. [保存与读取长期记忆](phase-4/30-long-term-memory.md)
 31. [查看、搜索、更新和删除长期记忆](phase-4/31-manage-memory.md)
 32. [检索本地文档并引用来源](phase-4/32-local-document-retrieval.md)
@@ -63,6 +67,8 @@
 
 ## 第五阶段 · Skills、MCP 与 Python 扩展
 
+[第五阶段开发文档](../phase-5.md)
+
 39. [加载和激活本地 Skills](phase-5/39-local-skills.md)
 40. [预览并安装已发布的 Skills](phase-5/40-install-published-skills.md)
 41. [组合基础提示词和有序片段](phase-5/41-prompt-packs.md)
@@ -76,6 +82,8 @@
 
 ## 第六阶段 · 定时任务、后台任务与多 Agent
 
+[第六阶段开发文档](../phase-6.md)
+
 47. [创建一次性定时提醒](phase-6/47-one-time-reminders.md)
 48. [在 MySQL 保存重复提醒](phase-6/48-recurring-reminders.md)
 49. [持久化后台问答队列](phase-6/49-background-task-queue.md)
@@ -88,6 +96,8 @@
 倒序复习时，从第 54 节派发切换开始，逐节回到第 47 节一次性提醒。第 54 节的模拟练习可以本地运行，实际 RabbitMQ 联调状态见 [开发计划](../../PLAN.md)。
 
 ## 第七阶段 · 本地运行与维护
+
+[第七阶段开发文档](../phase-7.md)
 
 55. [用结构化日志定位一次运行](phase-7/55-structured-runtime-logs.md)
 56. [本地常驻运行与正常退出](phase-7/56-local-worker-lifecycle.md)

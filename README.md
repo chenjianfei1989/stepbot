@@ -94,6 +94,8 @@ uv run --locked --extra mcp --extra rabbitmq python -B -m unittest discover -s t
 常规测试使用替身模拟模型或外部服务。提供 `STEPBOT_RABBITMQ_TEST_URL` 后，RabbitMQ 集成用例会连接真实 RabbitMQ 和已配置的 MySQL。浏览器和音频转写按需使用 `--extra browser` 和 `--extra audio`，具体准备步骤见 [功能与配置帮助](docs/help.md)。
 
 - [七阶段学习目录](docs/learning/README.md) 收录第 1–57 节讲义，含源码链接、Python 与 Java 对照、可运行示例和练习。
+- 阶段开发文档可用来查主要功能、调用关系和验收步骤。
+  [阶段 1](docs/phase-1.md) · [阶段 2](docs/phase-2.md) · [阶段 3](docs/phase-3.md) · [阶段 4](docs/phase-4.md) · [阶段 5](docs/phase-5.md) · [阶段 6](docs/phase-6.md) · [阶段 7](docs/phase-7.md)
 - [容器部署与会话恢复](docs/container.md) 说明如何用 Compose 启动 StepBot、挂载配置和日志，并复用现有 MySQL。
 - [开发计划与验收状态](PLAN.md) 记录进度。第 54 节真实 RabbitMQ 联调和第 57 节 Docker 实际构建与重建仍待验收。
 - [开发协作约定](AGENTS.md) 说明项目范围和提交方式。

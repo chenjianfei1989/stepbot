@@ -6,7 +6,7 @@ StepBot 用 Python 自行实现核心逻辑，通过命令行交互。本计划�
 
 每个复选框对应一个可独立验证和提交的功能。验收通过后勾选该项，并更新当前步骤。
 
-前五阶段的 46 篇逐节学习资料见[学习目录](docs/learning/README.md)。
+七个阶段的 57 篇逐节学习资料见[学习目录](docs/learning/README.md)。
 
 ## 第一阶段 · 命令行对话与模型
 
@@ -25,6 +25,8 @@ StepBot 用 Python 自行实现核心逻辑，通过命令行交互。本计划�
 - [x] [**11**](docs/learning/phase-1/11-cancel-turn.md) 支持中止本轮回复。生成期间在普通命令行按 Ctrl+C，或在终端界面按 Esc、点击停止，可以继续发送下一条消息，被中止的本轮对话不保存。
 
 ## 第二阶段 · Agent 循环与文件工具
+
+第二阶段的功能、调用关系和验收步骤见[开发文档](docs/phase-2.md)。
 
 - [x] [**12**](docs/learning/phase-2/12-calculator.md) 注册并调用第一个内置工具。模型发起计算请求后，StepBot 校验参数、执行计算器，再把结果交给模型生成回复。配置向导可启用或停用计算器。
 - [x] [**13**](docs/learning/phase-2/13-tool-activity.md) 显示工具调用状态。普通命令行和终端界面显示计算器是否启用，并显示实际调用的名称和结果。参数无效时，模型收到错误并继续处理本轮。
@@ -52,7 +54,7 @@ StepBot 用 Python 自行实现核心逻辑，通过命令行交互。本计划�
 
 ## 第四阶段 · 记忆、检索与多媒体
 
-逐节讲解和演示见[学习目录第 30 至 38 节](docs/learning/README.md#第四阶段--记忆检索与多媒体)。
+阶段调用关系与验收步骤见[开发文档](docs/phase-4.md)，逐节讲解见[学习目录第 30 至 38 节](docs/learning/README.md#第四阶段--记忆检索与多媒体)。
 
 - [x] [**30**](docs/learning/phase-4/30-long-term-memory.md) 保存与读取长期记忆。使用 `/remember` 将偏好写入 MySQL，重启或新建会话后仍能把该偏好用于模型回复。
 - [x] [**31**](docs/learning/phase-4/31-manage-memory.md) 查看、搜索、更新和删除长期记忆。通过 `/memory` 分页查看、按关键词搜索，并按 ID 更新或删除。已验证删除后新会话不会读取该条偏好。
@@ -66,6 +68,8 @@ StepBot 用 Python 自行实现核心逻辑，通过命令行交互。本计划�
 
 ## 第五阶段 · Skills、MCP 与 Python 扩展
 
+第五阶段的功能、调用关系和验收步骤见[开发文档](docs/phase-5.md)。
+
 - [x] [**39**](docs/learning/phase-5/39-local-skills.md) 加载本地 Skills。通过 `/skills list`、`/skills use` 和 `/skills off` 管理工作区 Markdown 技能，激活后将说明加入当前会话的模型请求。
 - [x] [**40**](docs/learning/phase-5/40-install-published-skills.md) 安装已发布的 Skills。在终端预览公开 HTTPS Markdown 原文，确认后保存，再通过本地技能命令列出和激活。
 - [x] [**41**](docs/learning/phase-5/41-prompt-packs.md) 支持提示词包。用 `STEPBOT_PROMPT_PACK` 选择本地包，按 `pack.toml` 组合基础提示与片段，可通过请求日志核对顺序。
@@ -77,6 +81,8 @@ StepBot 用 Python 自行实现核心逻辑，通过命令行交互。本计划�
 
 ## 第六阶段 · 定时任务、后台任务与多 Agent
 
+第六阶段的功能、调用关系和验收步骤见[开发文档](docs/phase-6.md)。
+
 - [x] [**47**](docs/learning/phase-6/47-one-time-reminders.md) 支持一次性定时任务。通过 `/schedule` 创建、查看和取消本地提醒，到期后可查看完成时间和提醒内容。记录保留在当前进程中。
 - [x] [**48**](docs/learning/phase-6/48-recurring-reminders.md) 支持重复调度。创建固定间隔和五字段 UTC cron 计划，在 MySQL 保存，重启后恢复触发并可查询最近结果。
 - [x] [**49**](docs/learning/phase-6/49-background-task-queue.md) 支持持久化后台任务队列。用 `/tasks submit` 将独立问答写入 MySQL，后台线程生成回复时可以继续对话。用 `/tasks list` 和 `/tasks show` 查询状态、进度和结果。
@@ -87,6 +93,8 @@ StepBot 用 Python 自行实现核心逻辑，通过命令行交互。本计划�
 - [ ] [**54**](docs/learning/phase-6/54-rabbitmq-dispatch.md) 支持替换后台队列。已实现 MySQL 与 RabbitMQ 派发切换，并验证消息确认、重复票据和派发重试。待用实际 RabbitMQ 和 MySQL 运行同一条测试任务，见[集成测试命令](docs/help.md#切换为-rabbitmq-派发)。
 
 ## 第七阶段 · 本地运行与维护
+
+第七阶段的功能、调用关系和验收步骤见[开发文档](docs/phase-7.md)。
 
 - [x] [**55**](docs/learning/phase-7/55-structured-runtime-logs.md) 输出结构化运行日志。用 `--diagnose` 按事件、追踪、会话或任务 ID 查询模型请求、工具调用和后台任务。日志仅保留状态、耗时和关联字段等元数据。
 - [x] [**56**](docs/learning/phase-7/56-local-worker-lifecycle.md) 支持本地常驻运行与正常退出。用 `--worker` 处理 MySQL 中的重复提醒和后台任务。退出时停止领取、等待当前任务保存结果，并关闭扩展服务。
