@@ -11,9 +11,9 @@ from .knowledge.memory_commands import manage_memories, parse_memory_command
 from .knowledge.retrieval.commands import manage_documents, parse_document_command
 from .knowledge.retrieval.index import DocumentIndex
 from .knowledge.retrieval.text import Match
+from .logs.runtime_log import trace_run
 from .model import ChatMessage, ModelClient, ModelMessage
 from .prompts import build_system_message, document_prompt
-from .runtime_log import trace_run
 from .scheduling.commands import manage_schedule, parse_schedule_command
 from .scheduling.recurring import RecurringScheduler
 from .scheduling.scheduler import Scheduler

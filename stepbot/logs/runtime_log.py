@@ -12,7 +12,7 @@ from threading import Lock
 from time import monotonic
 from uuid import uuid4
 
-from .paths import LOG_DIR
+from ..paths import LOG_DIR
 
 
 RUNTIME_LOG = LOG_DIR / "runtime.jsonl"

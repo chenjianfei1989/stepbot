@@ -24,9 +24,9 @@ from stepbot.config import _save_settings
 from stepbot.extensions.events import ExtensionEvent
 from stepbot.extensions.loader import load_extensions
 from stepbot.extensions.services import run_services
-from stepbot.model_request_log import log_model_request
+from stepbot.logs.model_request_log import log_model_request
+from stepbot.logs.runtime_log import log_task_change
 from stepbot.paths import PROJECT_ROOT
-from stepbot.runtime_log import log_task_change
 _save_settings(None, {"STEPBOT_TEST_DATA_DIR": "跨进程保留"})
 log_model_request({"messages": []})
 log_task_change("task_submitted", 123)
@@ -41,8 +41,8 @@ with run_services(extensions.services):
                 [sys.executable, "-B", "-X", "utf8", "-c", """
 import json
 from stepbot.config import read_settings
+from stepbot.logs.runtime_log import read_events
 from stepbot.paths import LOG_DIR
-from stepbot.runtime_log import read_events
 print(json.dumps({
     "value": read_settings({"STEPBOT_TEST_DATA_DIR": ""})["STEPBOT_TEST_DATA_DIR"],
     "events": read_events("T123"),

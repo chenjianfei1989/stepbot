@@ -2,7 +2,8 @@
 
 import json
 from datetime import datetime, timezone
-from .paths import LOG_DIR
+
+from ..paths import LOG_DIR
 
 
 MODEL_REQUEST_LOG = LOG_DIR / "model-requests.jsonl"

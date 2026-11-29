@@ -7,15 +7,15 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from .config import ConfigError, model_config_names
+from ..config import ConfigError, model_config_names
+from ..model import ModelClient, ModelError, ModelMessage, read_model_reply
+from ..prompts import build_system_message, load_prompt_pack
+from ..tools.builtin import CALCULATOR, CURRENT_DATETIME
+from ..tools.types import Tool, ToolContext, ToolError, ToolProposal, _confirm_tool
 from .delegation_batch import run_batch
-from .model import ModelClient, ModelError, ModelMessage, read_model_reply
-from .prompts import build_system_message, load_prompt_pack
-from .tools.builtin import CALCULATOR, CURRENT_DATETIME
-from .tools.types import Tool, ToolContext, ToolError, ToolProposal, _confirm_tool
 
 if TYPE_CHECKING:
-    from .tools import ToolRegistry
+    from ..tools import ToolRegistry
 
 
 _SPECIALIST_TOOLS = {CALCULATOR.name, CURRENT_DATETIME.name}

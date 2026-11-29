@@ -116,7 +116,7 @@ def build_registry(registry_type: "type[ToolRegistry]", profile: str) -> "ToolRe
     )
     delegation_permission = parse_tool_permission(DELEGATION_SETTING, settings[DELEGATION_SETTING])
     if delegation_permission != "deny":
-        from ..delegation import build_delegation_tools
+        from ..agents.delegation import build_delegation_tools
 
         for tool in build_delegation_tools(workspace.WORKSPACE_ROOT, registry, delegation_permission):
             registry.register(tool)

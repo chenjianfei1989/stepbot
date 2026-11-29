@@ -19,8 +19,8 @@
 | 阅读顺序 | 位置 | 关注点 |
 | --- | --- | --- |
 | 1 | [agents.toml](../../../agents.toml) 和 [算术提示词](../../../prompts/math-specialist/base.md) | 对照模型配置、角色要求和工具名单 |
-| 2 | [setup.py](../../../stepbot/tools/setup.py) 和 [delegation.py](../../../stepbot/delegation.py) 的 `build_delegation_tools()` | 注册工具、核验委派参数及确认请求 |
-| 3 | [delegation.py](../../../stepbot/delegation.py) 的 `Specialist.answer()`、[registry.py](../../../stepbot/tools/registry.py) 的 `subset()` | 构造独立消息，保留选中工具原本的权限 |
+| 2 | [setup.py](../../../stepbot/tools/setup.py) 和 [delegation.py](../../../stepbot/agents/delegation.py) 的 `build_delegation_tools()` | 注册工具、核验委派参数及确认请求 |
+| 3 | [delegation.py](../../../stepbot/agents/delegation.py) 的 `Specialist.answer()`、[registry.py](../../../stepbot/tools/registry.py) 的 `subset()` | 构造独立消息，保留选中工具原本的权限 |
 | 4 | [tool_turn.py](../../../stepbot/tool_turn.py) 的 `generate_reply()` | 把委派结果交给主模型继续回答 |
 
 ## 核心代码逐段讲解
@@ -54,7 +54,7 @@ import json
 from pathlib import Path
 from unittest.mock import patch
 
-from stepbot.delegation import build_delegation_tools
+from stepbot.agents.delegation import build_delegation_tools
 from stepbot.model import ModelClient
 from stepbot.tools import CALCULATOR, ToolRegistry
 

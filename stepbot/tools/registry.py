@@ -9,9 +9,9 @@ from ..config import DEFAULT_PROFILE
 from ..extensions import EXTENSION_TOOL_PREFIX
 from ..extensions.events import EventSubscription, ExtensionEvent, publish_event
 from ..extensions.services import ServiceRegistration
-from ..model import ToolCall
+from ..logs.runtime_log import log_operation
 from ..mcp.tools import REMOTE_MCP_TOOL_PREFIX
-from ..runtime_log import log_operation
+from ..model import ToolCall
 from ..tool_safety import EXTERNAL_APPROVAL_NOTICE
 from ..tool_script import MAX_SCRIPT_ARGUMENT_CHARS, MAX_SCRIPT_STEPS, ToolScriptError, run_tool_script
 from .activity import ToolActivity

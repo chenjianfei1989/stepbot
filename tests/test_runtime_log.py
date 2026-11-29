@@ -12,10 +12,10 @@ from unittest.mock import Mock, patch
 from urllib.error import URLError
 
 import main
+from stepbot.agents.delegation_batch import run_batch
 from stepbot.chat import Conversation
-from stepbot.delegation_batch import run_batch
+from stepbot.logs.runtime_log import log_operation, read_events, trace_run
 from stepbot.model import ModelClient, ModelError
-from stepbot.runtime_log import log_operation, read_events, trace_run
 from stepbot.tasks.store import ClaimedTask
 from stepbot.tasks.worker import TaskQueue
 from stepbot.tools import CALCULATOR, ToolRegistry
@@ -33,7 +33,7 @@ class RuntimeLogTests(unittest.TestCase):
     def setUp(self):
         workspace = Path(self.enterContext(TemporaryDirectory()))
         self.path = workspace / "runtime.jsonl"
-        self.enterContext(patch("stepbot.runtime_log.RUNTIME_LOG", self.path))
+        self.enterContext(patch("stepbot.logs.runtime_log.RUNTIME_LOG", self.path))
         self.enterContext(patch("stepbot.model.log_model_request"))
         self.model = ModelClient("https://private-endpoint.invalid", "private-model", "private-api-key")
 

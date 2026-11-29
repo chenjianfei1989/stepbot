@@ -3,7 +3,7 @@
 import json
 import sys
 
-from ..runtime_log import read_events
+from ..logs.runtime_log import read_events
 
 
 def run_diagnostics(selector: str) -> int:

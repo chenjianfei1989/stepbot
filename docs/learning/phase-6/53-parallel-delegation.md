@@ -18,8 +18,8 @@
 
 | 阅读顺序 | 位置 | 关注点 |
 | --- | --- | --- |
-| 1 | [delegation.py](../../../stepbot/delegation.py) 的 `delegate_batch()` | 验证两项参数并确认批次 |
-| 2 | [delegation_batch.py](../../../stepbot/delegation_batch.py) 的 `run_batch()` | 提交线程、收集异常、锁住共享操作 |
+| 1 | [delegation.py](../../../stepbot/agents/delegation.py) 的 `delegate_batch()` | 验证两项参数并确认批次 |
+| 2 | [delegation_batch.py](../../../stepbot/agents/delegation_batch.py) 的 `run_batch()` | 提交线程、收集异常、锁住共享操作 |
 | 3 | [activity.py](../../../stepbot/tools/activity.py) 和 [tui.py](../../../stepbot/cli/tui.py) | 逐项显示进度和结果，TUI 将长结果放进可滚动区域 |
 | 4 | [test_delegation.py](../../../tests/test_delegation.py) | 用线程屏障证明重叠执行，并验证部分失败和审批串行 |
 
@@ -58,7 +58,7 @@ from threading import Barrier
 from time import sleep
 from types import SimpleNamespace
 
-from stepbot.delegation_batch import run_batch
+from stepbot.agents.delegation_batch import run_batch
 from stepbot.model import ModelError
 from stepbot.tools.types import ToolContext
 

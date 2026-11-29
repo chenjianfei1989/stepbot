@@ -6,8 +6,8 @@ from dataclasses import replace
 from threading import Lock
 from typing import TYPE_CHECKING
 
-from .model import ModelError
-from .tools.types import ToolContext, ToolProposal
+from ..model import ModelError
+from ..tools.types import ToolContext, ToolProposal
 
 if TYPE_CHECKING:
     from .delegation import Assignment

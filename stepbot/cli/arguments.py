@@ -4,7 +4,7 @@ import argparse
 from pathlib import Path
 
 from ..config import DEFAULT_PROFILE
-from ..runtime_log import DIAGNOSTIC_ID
+from ..logs.runtime_log import DIAGNOSTIC_ID
 
 
 def parse_args() -> argparse.Namespace:

@@ -3,7 +3,7 @@
 from pathlib import Path
 
 from ..credentials import VAULT_DIR
-from ..model_request_log import MODEL_REQUEST_LOG
+from ..logs.model_request_log import MODEL_REQUEST_LOG
 from .types import ToolError
 
 # 工具使用 StepBot 启动时的工作目录。

@@ -4,8 +4,8 @@ from collections.abc import Callable, Iterator
 from contextlib import closing, contextmanager
 from threading import Event, Thread
 
+from ..logs.runtime_log import log_operation, log_task_change, trace_run
 from ..model import ModelClient, ModelError
-from ..runtime_log import log_operation, log_task_change, trace_run
 from ..session import SessionError
 from .store import ClaimedTask, TaskStore
 

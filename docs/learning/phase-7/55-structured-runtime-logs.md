@@ -28,8 +28,8 @@
 | --- | --- | --- |
 | 1 | [chat.py](../../../stepbot/chat.py) 的 `Conversation.answer()` 和 [worker.py](../../../stepbot/tasks/worker.py) 的 `TaskQueue._run_task()` | 分别用会话 ID 和任务编号建立追踪 |
 | 2 | [model.py](../../../stepbot/model.py) 的 `ModelClient.stream_reply()` 和 [registry.py](../../../stepbot/tools/registry.py) 的 `ToolRegistry.run()` | 记录模型请求和工具调用的边界 |
-| 3 | [runtime_log.py](../../../stepbot/runtime_log.py) 的 `trace_run()`、`log_operation()` 和 `read_events()` | 关联上下文，生成固定字段，筛选最近记录 |
-| 4 | [delegation_batch.py](../../../stepbot/delegation_batch.py) 和 [diagnostics.py](../../../stepbot/cli/diagnostics.py) | 在线程池传递追踪上下文，从 CLI 输出 JSON Lines |
+| 3 | [runtime_log.py](../../../stepbot/logs/runtime_log.py) 的 `trace_run()`、`log_operation()` 和 `read_events()` | 关联上下文，生成固定字段，筛选最近记录 |
+| 4 | [delegation_batch.py](../../../stepbot/agents/delegation_batch.py) 和 [diagnostics.py](../../../stepbot/cli/diagnostics.py) | 在线程池传递追踪上下文，从 CLI 输出 JSON Lines |
 
 ## 核心代码逐段讲解
 
@@ -64,11 +64,11 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from stepbot.runtime_log import log_operation, read_events, trace_run
+from stepbot.logs.runtime_log import log_operation, read_events, trace_run
 
 with TemporaryDirectory() as directory:
     path = Path(directory) / "runtime.jsonl"
-    with patch("stepbot.runtime_log.RUNTIME_LOG", path):
+    with patch("stepbot.logs.runtime_log.RUNTIME_LOG", path):
         with trace_run(task_id=55), log_operation("task_run"):
             with log_operation("model_request"):
                 pass

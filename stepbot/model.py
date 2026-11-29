@@ -11,8 +11,8 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from .config import DEFAULT_PROFILE, ConfigError, model_config_names, read_settings, validate_api_base
-from .model_request_log import log_model_request
-from .runtime_log import log_operation
+from .logs.model_request_log import log_model_request
+from .logs.runtime_log import log_operation
 
 REQUEST_TIMEOUT = 30
 
