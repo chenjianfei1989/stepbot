@@ -85,7 +85,7 @@ assert [number for number, line in enumerate(lines, 1)
 
 **参考答案**
 
-- 正常搜索会返回 `stepbot/chat.py` 和 `class Conversation` 所在行。代码增加注释后行号可能变化，应以本次工具输出为准。
+- 正常搜索会返回 `stepbot/conversation/chat.py` 和 `class Conversation` 所在行。代码增加注释后行号可能变化，应以本次工具输出为准。
 - 小写关键词可能没有结果，因为匹配区分大小写。`truncated=true` 则表示结果到达限制，可以缩小目录或文件名范围。
 
 [返回学习目录](../README.md) · 功能提交 `73b5c40`

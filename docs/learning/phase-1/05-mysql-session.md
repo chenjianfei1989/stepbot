@@ -17,7 +17,7 @@
 | 阅读顺序 | 关注的位置 | 源码 |
 | --- | --- | --- |
 | 1 | SessionStore.cursor()，看连接和游标寿命 | [session.py](../../../stepbot/session.py) |
-| 2 | SessionStore.load() 和 append_turn()，看行与消息之间的转换 | [chat.py](../../../stepbot/chat.py) |
+| 2 | SessionStore.load() 和 append_turn()，看行与消息之间的转换 | [chat.py](../../../stepbot/conversation/chat.py) |
 
 ## 核心代码逐段讲解
 

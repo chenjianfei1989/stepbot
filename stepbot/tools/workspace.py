@@ -23,7 +23,7 @@ def _is_private_path(path: Path) -> bool:
 def _workspace_path(path: object) -> Path:
     """从 StepBot 启动目录解析实际路径，越出该目录时报告错误。"""
     if not isinstance(path, str) or not path.strip() or ":" in path or "\x00" in path:
-        raise ToolError("请提供相对于 StepBot 启动目录的文件路径，例如 stepbot/chat.py。")
+        raise ToolError("请提供相对于 StepBot 启动目录的文件路径，例如 stepbot/conversation/chat.py。")
     relative = Path(path.replace("\\", "/"))
     if relative.anchor or ".." in relative.parts or any(Path(part).is_reserved() for part in relative.parts):
         raise ToolError("只允许读取 StepBot 启动目录及其子目录中的文件。")

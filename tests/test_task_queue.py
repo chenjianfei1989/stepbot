@@ -10,7 +10,7 @@ from threading import Event
 from time import monotonic, sleep
 from unittest.mock import ANY, Mock, PropertyMock, patch
 
-from stepbot.chat import Conversation
+from stepbot.conversation.chat import Conversation
 from stepbot.model import ModelError
 from stepbot.session import SessionError
 from stepbot.tasks.commands import manage_tasks, parse_tasks_command

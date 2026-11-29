@@ -17,7 +17,7 @@
 | [web_reader.py](../../../stepbot/tools/web_reader.py) | `_fetch_page()` 校验地址、处理跳转、读取响应。 |
 | [web_text.py](../../../stepbot/tools/web_text.py) | `extract_text()` 解码并提取文本。 |
 | [activity.py](../../../stepbot/tools/activity.py) | 显示正文字符数和截断提示。 |
-| [tool_turn.py](../../../stepbot/tool_turn.py) | `_append_tool_result()` 给结果添加外部来源标记。 |
+| [tool_turn.py](../../../stepbot/conversation/tool_turn.py) | `_append_tool_result()` 给结果添加外部来源标记。 |
 
 ## 核心代码逐段讲解
 

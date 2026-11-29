@@ -6,7 +6,7 @@ from contextlib import closing, contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from stepbot.chat import Conversation
+from stepbot.conversation.chat import Conversation
 from stepbot.knowledge.graph import Edge, GraphStore, find_shortest_path
 from stepbot.knowledge.graph_commands import manage_graph, parse_graph_command
 from stepbot.session import SessionError

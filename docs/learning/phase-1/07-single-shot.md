@@ -17,7 +17,7 @@
 | 阅读顺序 | 关注的位置 | 源码 |
 | --- | --- | --- |
 | 1 | `parse_args()` 选择模式，`read_once_question()` 读取问题，`run_once()` 输出回复 | [arguments.py](../../../stepbot/cli/arguments.py) · [terminal.py](../../../stepbot/cli/terminal.py) |
-| 2 | Conversation.answer() 的共享会话逻辑 | [chat.py](../../../stepbot/chat.py) |
+| 2 | Conversation.answer() 的共享会话逻辑 | [chat.py](../../../stepbot/conversation/chat.py) |
 
 ## 核心代码逐段讲解
 

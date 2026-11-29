@@ -17,7 +17,7 @@
 | 阅读顺序 | 关注的位置 | 源码 |
 | --- | --- | --- |
 | 1 | _patch_text()、_patch_preview() 和 _replace_text_file() | [file_changes.py](../../../stepbot/tools/file_changes.py) |
-| 2 | ToolApproval 与普通命令行、TUI 的确认入口 | [turn.py](../../../stepbot/turn.py) · [terminal.py](../../../stepbot/cli/terminal.py) · [tui.py](../../../stepbot/cli/tui.py) |
+| 2 | ToolApproval 与普通命令行、TUI 的确认入口 | [turn.py](../../../stepbot/conversation/turn.py) · [terminal.py](../../../stepbot/cli/terminal.py) · [tui.py](../../../stepbot/cli/tui.py) |
 
 ## 核心代码逐段讲解
 

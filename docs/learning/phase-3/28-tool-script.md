@@ -20,7 +20,7 @@
 | --- | --- | --- |
 | 1 | `_script_tool()` 生成参数说明，`_run_script()` 把子调用交给注册表 | [registry.py](../../../stepbot/tools/registry.py) |
 | 2 | `run_tool_script()` 校验、解析引用并组装输出 | [tool_script.py](../../../stepbot/tool_script.py) |
-| 3 | `generate_reply()` 中的 `reserve_calls()` | [tool_turn.py](../../../stepbot/tool_turn.py) |
+| 3 | `generate_reply()` 中的 `reserve_calls()` | [tool_turn.py](../../../stepbot/conversation/tool_turn.py) |
 | 4 | 权限、额度、输出和无效引用的验证 | [test_tool_script.py](../../../tests/test_tool_script.py) |
 
 ## 核心代码逐段讲解

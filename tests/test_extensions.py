@@ -7,7 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 
-from stepbot.chat import Conversation
+from stepbot.conversation.chat import Conversation
 from stepbot.config import PYTHON_EXTENSIONS_SETTING, TOOL_DEFAULTS, ConfigError
 from stepbot.extensions.events import ExtensionEvent
 from stepbot.extensions.loader import load_extensions

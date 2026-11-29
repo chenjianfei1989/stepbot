@@ -18,7 +18,7 @@
 
 | 阅读顺序 | 位置 | 关注点 |
 | --- | --- | --- |
-| 1 | [chat.py](../../../stepbot/chat.py) 的 `local_data_command()` 和 [commands.py](../../../stepbot/tasks/commands.py) 的 `manage_tasks()` | 把终端指令交给本地队列 |
+| 1 | [chat.py](../../../stepbot/conversation/chat.py) 的 `local_data_command()` 和 [commands.py](../../../stepbot/tasks/commands.py) 的 `manage_tasks()` | 把终端指令交给本地队列 |
 | 2 | [worker.py](../../../stepbot/tasks/worker.py) 的 `TaskQueue.submit()`、`_work()` 和 `_generate()` | 保存、唤醒、生成 |
 | 3 | [store.py](../../../stepbot/tasks/store.py) 的 `TaskStore.claim()` 和 `finish()` | 领取记录和写回结果 |
 | 4 | [test_task_queue.py](../../../tests/test_task_queue.py) | 验证后台生成时仍可聊天，重开存储可读取结果 |

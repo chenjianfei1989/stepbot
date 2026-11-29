@@ -13,7 +13,7 @@ from urllib.error import URLError
 
 import main
 from stepbot.agents.delegation_batch import run_batch
-from stepbot.chat import Conversation
+from stepbot.conversation.chat import Conversation
 from stepbot.logs.runtime_log import log_operation, read_events, trace_run
 from stepbot.model import ModelClient, ModelError
 from stepbot.tasks.store import ClaimedTask

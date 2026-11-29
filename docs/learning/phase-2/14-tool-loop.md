@@ -16,7 +16,7 @@
 
 | 阅读顺序 | 关注的位置 | 源码 |
 | --- | --- | --- |
-| 1 | `generate_reply()` 的请求循环，以及 `_append_tool_result()` 如何回传结果 | [tool_turn.py](../../../stepbot/tool_turn.py) |
+| 1 | `generate_reply()` 的请求循环，以及 `_append_tool_result()` 如何回传结果 | [tool_turn.py](../../../stepbot/conversation/tool_turn.py) |
 | 2 | _stream_content()，看如何按索引组装同批调用 | [model.py](../../../stepbot/model.py) |
 | 3 | ToolRegistry.run()，看参数如何交给工具 | [registry.py](../../../stepbot/tools/registry.py) |
 
@@ -24,7 +24,7 @@
 
 ### 1. 决定本次请求还能否调用工具
 
-当前源码 [tool_turn.py](../../../stepbot/tool_turn.py)
+当前源码 [tool_turn.py](../../../stepbot/conversation/tool_turn.py)
 
 ```python
 while True:
@@ -40,7 +40,7 @@ while True:
 
 ### 2. 用调用 ID 对应工具结果
 
-当前源码 [tool_turn.py](../../../stepbot/tool_turn.py)
+当前源码 [tool_turn.py](../../../stepbot/conversation/tool_turn.py)
 
 ```python
 messages.append({

@@ -8,11 +8,11 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 
-from stepbot.chat import Conversation
+from stepbot.conversation.chat import Conversation
 from stepbot.config import ConfigError
 from stepbot.knowledge.retrieval.text import Chunk, Match
 from stepbot.model import ModelClient
-from stepbot.prompts import MAX_PROMPT_BYTES, PROMPT_PACK_SETTING, load_prompt_pack
+from stepbot.conversation.prompts import MAX_PROMPT_BYTES, PROMPT_PACK_SETTING, load_prompt_pack
 from stepbot.skills.local import LocalSkills, Skill
 from stepbot.tool_safety import EXTERNAL_CONTENT_GUIDANCE
 from stepbot.tools import ToolRegistry

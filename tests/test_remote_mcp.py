@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from importlib.util import find_spec
 from unittest.mock import Mock, patch
 
-from stepbot.chat import Conversation
+from stepbot.conversation.chat import Conversation
 from stepbot.config import REMOTE_MCP_SETTING, REMOTE_MCP_TOKEN_SETTING, REMOTE_MCP_URL_SETTING
 from stepbot.config import TOOL_DEFAULTS, ConfigError
 from stepbot.mcp.remote import discover_remote_tools

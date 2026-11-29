@@ -17,7 +17,7 @@
 | 阅读顺序 | 关注的位置 | 源码 |
 | --- | --- | --- |
 | 1 | ChatApp.compose()、action_send() 和 _ask_model() | [tui.py](../../../stepbot/cli/tui.py) |
-| 2 | Conversation.answer()，了解界面共用的核心逻辑 | [chat.py](../../../stepbot/chat.py) |
+| 2 | Conversation.answer()，了解界面共用的核心逻辑 | [chat.py](../../../stepbot/conversation/chat.py) |
 | 3 | main() 中的 --tui 分支 | [app.py](../../../stepbot/cli/app.py) |
 
 ## 核心代码逐段讲解

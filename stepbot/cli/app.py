@@ -2,14 +2,14 @@
 
 import sys
 
-from ..chat import Conversation
 from ..config import ConfigError
+from ..conversation.chat import Conversation
+from ..conversation.prompts import load_prompt_pack
 from ..extensions.services import run_services
 from ..knowledge.graph import GraphStore
 from ..knowledge.memory import MemoryStore
 from ..knowledge.retrieval.index import DocumentIndex
 from ..model import ModelClient, ModelError
-from ..prompts import load_prompt_pack
 from ..scheduling.recurring import RecurringScheduler
 from ..scheduling.scheduler import Scheduler
 from ..scheduling.store import RecurringStore

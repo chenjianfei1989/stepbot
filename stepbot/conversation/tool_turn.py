@@ -4,10 +4,10 @@ import json
 from collections.abc import Callable
 from time import sleep
 
-from .extensions.events import ExtensionEvent
-from .model import ModelClient, ModelError, ModelMessage, ToolCall, read_model_reply
-from .tool_safety import EXTERNAL_CONTENT_GUIDANCE, find_suspicious_instructions
-from .tools import ToolActivity, ToolRegistry, ToolProposal
+from ..extensions.events import ExtensionEvent
+from ..model import ModelClient, ModelError, ModelMessage, ToolCall, read_model_reply
+from ..tool_safety import EXTERNAL_CONTENT_GUIDANCE, find_suspicious_instructions
+from ..tools import ToolActivity, ToolRegistry, ToolProposal
 from .turn import TurnCancelled, TurnControl
 
 

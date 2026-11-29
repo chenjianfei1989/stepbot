@@ -15,7 +15,7 @@
 | --- | --- |
 | [app.py](../../../stepbot/cli/app.py) | 启动时加载配置并交给会话。 |
 | [pack.toml](../../../prompts/example/pack.toml) | 指定基础文件和有序片段。 |
-| [prompts.py](../../../stepbot/prompts.py) | `load_prompt_pack()` 读取文件，`build_system_message()` 拼出系统消息。 |
+| [prompts.py](../../../stepbot/conversation/prompts.py) | `load_prompt_pack()` 读取文件，`build_system_message()` 拼出系统消息。 |
 | [test_prompts.py](../../../tests/test_prompts.py) | 检查最终 HTTP 请求体里的顺序。 |
 
 ## 核心代码逐段讲解

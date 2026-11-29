@@ -26,7 +26,7 @@
 
 | 阅读顺序 | 位置 | 关注点 |
 | --- | --- | --- |
-| 1 | [chat.py](../../../stepbot/chat.py) 的 `Conversation.answer()` 和 [worker.py](../../../stepbot/tasks/worker.py) 的 `TaskQueue._run_task()` | 分别用会话 ID 和任务编号建立追踪 |
+| 1 | [chat.py](../../../stepbot/conversation/chat.py) 的 `Conversation.answer()` 和 [worker.py](../../../stepbot/tasks/worker.py) 的 `TaskQueue._run_task()` | 分别用会话 ID 和任务编号建立追踪 |
 | 2 | [model.py](../../../stepbot/model.py) 的 `ModelClient.stream_reply()` 和 [registry.py](../../../stepbot/tools/registry.py) 的 `ToolRegistry.run()` | 记录模型请求和工具调用的边界 |
 | 3 | [runtime_log.py](../../../stepbot/logs/runtime_log.py) 的 `trace_run()`、`log_operation()` 和 `read_events()` | 关联上下文，生成固定字段，筛选最近记录 |
 | 4 | [delegation_batch.py](../../../stepbot/agents/delegation_batch.py) 和 [diagnostics.py](../../../stepbot/cli/diagnostics.py) | 在线程池传递追踪上下文，从 CLI 输出 JSON Lines |

@@ -5,7 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 
-from stepbot.chat import Conversation
+from stepbot.conversation.chat import Conversation
 from stepbot.session import SessionError
 from stepbot.skills.local import MAX_SKILL_BYTES, LocalSkills
 from stepbot.tools import ToolRegistry

@@ -2,7 +2,7 @@
 
 from threading import Event, Lock
 
-from .tools.types import ToolProposal
+from ..tools.types import ToolProposal
 
 
 class TurnCancelled(Exception):

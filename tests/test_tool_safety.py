@@ -6,7 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 
-from stepbot.chat import Conversation
+from stepbot.conversation.chat import Conversation
 from stepbot.model import ToolCall
 from stepbot.tool_safety import EXTERNAL_APPROVAL_NOTICE, find_suspicious_instructions
 from stepbot.tools import READ_TEXT, WRITE_TEXT, Tool, ToolProposal, ToolRegistry

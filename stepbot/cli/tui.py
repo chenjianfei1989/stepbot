@@ -8,11 +8,11 @@ from textual.binding import Binding
 from textual.containers import Horizontal, VerticalScroll
 from textual.widgets import Button, Static, TextArea
 
-from ..chat import Conversation
+from ..conversation.chat import Conversation
+from ..conversation.turn import ToolApproval, TurnCancelled, TurnControl
 from ..model import ModelError
 from ..session import SessionError
 from ..tools import ToolActivity, ToolProposal
-from ..turn import ToolApproval, TurnCancelled, TurnControl
 
 
 class ChatApp(App[None]):

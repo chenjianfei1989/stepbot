@@ -16,8 +16,8 @@
 | [commands.py](../../../stepbot/knowledge/retrieval/commands.py) | 分派导入、列表与删除，校验文件路径和类型。 |
 | [index.py](../../../stepbot/knowledge/retrieval/index.py) | 保存工作区快照，读取片段供检索。 |
 | [text.py](../../../stepbot/knowledge/retrieval/text.py) | `split_document()` 保留行号，`rank_matches()` 计算相关度。 |
-| [chat.py](../../../stepbot/chat.py) | `answer()` 处理检索问答。 |
-| [prompts.py](../../../stepbot/prompts.py) | `document_prompt()` 组装问题与来源。 |
+| [chat.py](../../../stepbot/conversation/chat.py) | `answer()` 处理检索问答。 |
+| [prompts.py](../../../stepbot/conversation/prompts.py) | `document_prompt()` 组装问题与来源。 |
 
 ## 核心代码逐段讲解
 

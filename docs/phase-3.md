@@ -102,7 +102,7 @@ python main.py --credentials list
 | 阅读顺序 | 核心位置 | 值得关注的代码 |
 | --- | --- | --- |
 | 1 | [terminal.py](../stepbot/cli/terminal.py)、[tui.py](../stepbot/cli/tui.py)、[admin.py](../stepbot/cli/admin.py) | `_show_reply()` 和 `_ask_model()` 把后台确认请求交给前台。凭据管理从 `_manage_credentials()` 进入。 |
-| 2 | [chat.py](../stepbot/chat.py)、[tool_turn.py](../stepbot/tool_turn.py) | `Conversation.answer()` 准备和保存问答，`generate_reply()` 执行工具循环。循环里的 `reserve_calls()` 用 `nonlocal` 更新同一轮的调用计数。 |
+| 2 | [chat.py](../stepbot/conversation/chat.py)、[tool_turn.py](../stepbot/conversation/tool_turn.py) | `Conversation.answer()` 准备和保存问答，`generate_reply()` 执行工具循环。循环里的 `reserve_calls()` 用 `nonlocal` 更新同一轮的调用计数。 |
 | 3 | [config.py](../stepbot/config.py)、[credentials.py](../stepbot/credentials.py) | `read_settings()` 处理读取顺序，凭据模块调用 DPAPI 加解密。 |
 | 4 | [registry.py](../stepbot/tools/registry.py) · [types.py](../stepbot/tools/types.py) | `ToolRegistry.run()` 校验工具和参数。需要具体预览的工具通过 `ToolProposal` 和确认回调拿到用户决定。 |
 | 5 | [execution.py](../stepbot/processes/execution.py)、[_windows_job.py](../stepbot/processes/_windows_job.py) | `run_process()` 启动进程、分块读输出，并在退出、超时或中止时清理。 |

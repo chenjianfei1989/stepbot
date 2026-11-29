@@ -4,7 +4,7 @@ import json
 import unittest
 from unittest.mock import patch
 
-from stepbot.chat import Conversation
+from stepbot.conversation.chat import Conversation
 from stepbot.config import CALCULATOR_SETTING, PYTHON_SETTING, TOOL_DEFAULTS, TOOL_SCRIPT_SETTING
 from stepbot.model import ToolCall
 from stepbot.tools import RUN_SCRIPT_NAME, ToolRegistry

@@ -26,7 +26,7 @@
 | 阅读顺序 | 类或方法 | 看什么 |
 | --- | --- | --- |
 | 1 | `run_interactive()` 和 `_show_reply()` | 用户输入如何交给会话对象。 [terminal.py](../../../stepbot/cli/terminal.py) |
-| 2 | `Conversation.answer()` | 如何构造当前请求、接收回复和保存一轮。 [chat.py](../../../stepbot/chat.py) |
+| 2 | `Conversation.answer()` | 如何构造当前请求、接收回复和保存一轮。 [chat.py](../../../stepbot/conversation/chat.py) |
 | 3 | `ChatMessage` 和 `ModelClient.stream_reply()` | 消息字典有哪些字段，客户端如何发送这些消息。 [model.py](../../../stepbot/model.py) |
 | 4 | `SessionStore.append_turn()` | 怎样把一对问答插入 MySQL 的同一行。 [session.py](../../../stepbot/session.py) |
 
@@ -56,7 +56,7 @@ text, calls = read_model_reply(
 )
 ```
 
-`generate_reply()` 调用 `read_model_reply()`，后者返回一个二元组。左边的 `text, calls` 按位置接收两个值，这种写法叫**解包**。这里 `text` 是这次模型响应的文本，`calls` 是模型提出的工具调用列表。普通问答可以直接收到文字，模型请求工具时则会先处理中间调用，再去请求最终回复。完整回复收齐后，才会进入保存步骤。[tool_turn.py](../../../stepbot/tool_turn.py)
+`generate_reply()` 调用 `read_model_reply()`，后者返回一个二元组。左边的 `text, calls` 按位置接收两个值，这种写法叫**解包**。这里 `text` 是这次模型响应的文本，`calls` 是模型提出的工具调用列表。普通问答可以直接收到文字，模型请求工具时则会先处理中间调用，再去请求最终回复。完整回复收齐后，才会进入保存步骤。[tool_turn.py](../../../stepbot/conversation/tool_turn.py)
 
 ### 3. 先保存数据库，再更新内存
 

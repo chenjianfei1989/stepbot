@@ -8,7 +8,7 @@ from threading import Barrier, Lock
 from time import sleep
 from unittest.mock import Mock, patch
 
-from stepbot.chat import Conversation
+from stepbot.conversation.chat import Conversation
 from stepbot.config import CALCULATOR_SETTING, DELEGATION_SETTING, TOOL_DEFAULTS, ConfigError
 from stepbot.model import ModelClient, ModelError
 from stepbot.tools import ToolRegistry, workspace

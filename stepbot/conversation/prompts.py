@@ -5,11 +5,11 @@ import re
 import tomllib
 from pathlib import Path
 
-from .config import ConfigError, read_settings
-from .knowledge.retrieval.text import Match
-from .model import SystemMessage
-from .skills.local import Skill
-from .tool_safety import EXTERNAL_CONTENT_GUIDANCE
+from ..config import ConfigError, read_settings
+from ..knowledge.retrieval.text import Match
+from ..model import SystemMessage
+from ..skills.local import Skill
+from ..tool_safety import EXTERNAL_CONTENT_GUIDANCE
 
 
 PROMPT_PACK_SETTING = "STEPBOT_PROMPT_PACK"

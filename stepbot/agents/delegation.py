@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 
 from ..config import ConfigError, model_config_names
 from ..model import ModelClient, ModelError, ModelMessage, read_model_reply
-from ..prompts import build_system_message, load_prompt_pack
+from ..conversation.prompts import build_system_message, load_prompt_pack
 from ..tools.builtin import CALCULATOR, CURRENT_DATETIME
 from ..tools.types import Tool, ToolContext, ToolError, ToolProposal, _confirm_tool
 from .delegation_batch import run_batch

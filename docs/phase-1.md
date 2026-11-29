@@ -98,7 +98,7 @@ uv run python main.py --profile work
 | [app.py](../stepbot/cli/app.py) | 选择启动模式并初始化会话依赖。 |
 | [admin.py](../stepbot/cli/admin.py) | 运行配置向导和凭据管理命令。 |
 | [terminal.py](../stepbot/cli/terminal.py) | 处理普通终端输入、流式回复、工具确认和单次问答。 |
-| [chat.py](../stepbot/chat.py) | 管理会话上下文，协调模型回复、中止和保存。 |
+| [chat.py](../stepbot/conversation/chat.py) | 管理会话上下文，协调模型回复、中止和保存。 |
 | [model.py](../stepbot/model.py) | 加载模型配置、调用模型接口、解析流式回复。 |
 | [session.py](../stepbot/session.py) | 在 MySQL 中创建会话、恢复历史和保存轮次。 |
 | [config.py](../stepbot/config.py) | 读取环境变量和 `.env`，处理交互式配置。 |

@@ -5,7 +5,7 @@ import unittest
 from importlib.util import find_spec
 from unittest.mock import Mock, patch
 
-from stepbot.chat import Conversation
+from stepbot.conversation.chat import Conversation
 from stepbot.config import LOCAL_MCP_SETTING, TOOL_DEFAULTS
 from stepbot.tools import ToolRegistry
 

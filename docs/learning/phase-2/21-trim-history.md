@@ -16,7 +16,7 @@
 
 | 阅读顺序 | 关注的位置 | 源码 |
 | --- | --- | --- |
-| 1 | Conversation.history_command() 和 answer() | [chat.py](../../../stepbot/chat.py) |
+| 1 | Conversation.history_command() 和 answer() | [chat.py](../../../stepbot/conversation/chat.py) |
 | 2 | 普通命令行的历史命令分流 | [terminal.py](../../../stepbot/cli/terminal.py) |
 | 3 | TUI 的 action_send() | [tui.py](../../../stepbot/cli/tui.py) |
 | 4 | SessionStore.load() 的完整历史恢复 | [session.py](../../../stepbot/session.py) |
@@ -25,7 +25,7 @@
 
 ### 1. 更新切片起点并计算轮数
 
-当前源码 [chat.py](../../../stepbot/chat.py)
+当前源码 [chat.py](../../../stepbot/conversation/chat.py)
 
 ```python
 def history_command(self, command: str) -> str | None:
@@ -58,7 +58,7 @@ def history_command(self, command: str) -> str | None:
 
 ### 2. 发给模型的消息从裁剪位置开始
 
-当前源码 [chat.py](../../../stepbot/chat.py)
+当前源码 [chat.py](../../../stepbot/conversation/chat.py)
 
 ```python
 # 请求只带裁剪后的历史，保存时仍用完整历史计算数据库轮次。

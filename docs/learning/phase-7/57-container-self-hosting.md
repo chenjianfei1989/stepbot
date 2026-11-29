@@ -26,7 +26,7 @@
 | --- | --- | --- |
 | 1 | [Dockerfile](../../../Dockerfile)、[.dockerignore](../../../.dockerignore) 和 [compose.yaml](../../../compose.yaml) | 镜像依赖、入口、构建文件范围和挂载映射 |
 | 2 | [paths.py](../../../stepbot/paths.py)、[config.py](../../../stepbot/config.py) 的 `read_settings()` 和 `_save_settings()` | 选择数据目录，读取和保存 `.env` |
-| 3 | [chat.py](../../../stepbot/chat.py) 的 `Conversation.__init__()` 和 [session.py](../../../stepbot/session.py) 的 `SessionStore.load()` | 用会话 ID 恢复问答 |
+| 3 | [chat.py](../../../stepbot/conversation/chat.py) 的 `Conversation.__init__()` 和 [session.py](../../../stepbot/session.py) 的 `SessionStore.load()` | 用会话 ID 恢复问答 |
 | 4 | [test_data_dir.py](../../../tests/test_data_dir.py) 与 [容器部署](../../container.md) | 验证进程共享外部目录，跟做实际镜像验收 |
 
 ## 核心代码逐段讲解

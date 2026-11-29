@@ -17,7 +17,7 @@
 | 阅读顺序 | 关注的位置 | 源码 |
 | --- | --- | --- |
 | 1 | _current_datetime()、_wait_seconds() 和等待工具注册 | [builtin.py](../../../stepbot/tools/builtin.py) · [registry.py](../../../stepbot/tools/registry.py) |
-| 2 | TurnControl.wait()，看中止信号如何唤醒等待 | [turn.py](../../../stepbot/turn.py) |
+| 2 | TurnControl.wait()，看中止信号如何唤醒等待 | [turn.py](../../../stepbot/conversation/turn.py) |
 | 3 | parse_wait_limit()，看配置上限如何验证 | [config.py](../../../stepbot/config.py) |
 
 ## 核心代码逐段讲解

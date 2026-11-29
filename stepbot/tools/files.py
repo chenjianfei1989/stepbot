@@ -167,7 +167,7 @@ def _file_info(arguments: dict[str, object], _context: ToolContext) -> str:
 READ_TEXT = Tool(
     name="read_text_file",
     description=(
-        "读取 StepBot 启动目录及其子目录中的 UTF-8 文本。path 使用相对于启动目录的路径，例如 stepbot/chat.py。"
+        "读取 StepBot 启动目录及其子目录中的 UTF-8 文本。path 使用相对于启动目录的路径，例如 stepbot/conversation/chat.py。"
         "可指定从 1 开始且含结束行的行范围。若找不到文件，请告知用户检查相对路径。"
     ),
     properties={

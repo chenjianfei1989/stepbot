@@ -9,8 +9,8 @@ from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 
 from ..config import ConfigError
+from ..conversation.turn import TurnCancelled
 from ..tools.types import Tool, ToolContext, ToolError
-from ..turn import TurnCancelled
 from . import EXTENSION_TOOL_PREFIX
 from .events import EVENT_NAMES, EventSubscription
 from .services import ServiceRegistration

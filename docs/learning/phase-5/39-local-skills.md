@@ -15,7 +15,7 @@ StepBot 在启动目录的 `skills/<名称>/SKILL.md` 寻找技能。列表命�
 | --- | --- |
 | [commands.py](../../../stepbot/skills/commands.py) | 识别和分派 `/skills`。 |
 | [local.py](../../../stepbot/skills/local.py) | `names()` 发现技能，`activate()` 保存激活状态。 |
-| [prompts.py](../../../stepbot/prompts.py) | `build_system_message()` 加入激活技能的说明。 |
+| [prompts.py](../../../stepbot/conversation/prompts.py) | `build_system_message()` 加入激活技能的说明。 |
 | [示例 SKILL.md](../../../skills/three-point-summary/SKILL.md) | 要求模型把摘要写成三行。 |
 
 ## 核心代码逐段讲解

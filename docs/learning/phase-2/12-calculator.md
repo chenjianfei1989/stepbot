@@ -18,7 +18,7 @@
 | --- | --- | --- |
 | 1 | CALCULATOR、_calculate()、ToolRegistry.run() | [builtin.py](../../../stepbot/tools/builtin.py) · [registry.py](../../../stepbot/tools/registry.py) |
 | 2 | 工具调用结构 ToolCall 与 ToolFunction | [model.py](../../../stepbot/model.py) |
-| 3 | `_append_tool_result()` 构造发给模型的工具结果 | [tool_turn.py](../../../stepbot/tool_turn.py) |
+| 3 | `_append_tool_result()` 构造发给模型的工具结果 | [tool_turn.py](../../../stepbot/conversation/tool_turn.py) |
 
 ## 核心代码逐段讲解
 

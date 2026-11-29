@@ -17,7 +17,7 @@
 | 阅读顺序 | 关注的位置 | 源码 |
 | --- | --- | --- |
 | 1 | `run_interactive()` 中的 `/new` 分支 | [terminal.py](../../../stepbot/cli/terminal.py) |
-| 2 | Conversation.start_new()，看内存与持久化的切换顺序 | [chat.py](../../../stepbot/chat.py) |
+| 2 | Conversation.start_new()，看内存与持久化的切换顺序 | [chat.py](../../../stepbot/conversation/chat.py) |
 | 3 | SessionStore.create()，看新会话 ID 怎样生成 | [session.py](../../../stepbot/session.py) |
 
 ## 核心代码逐段讲解
@@ -37,7 +37,7 @@ if command == "/new":
 
 ### 2. 先建新会话，再清空内存
 
-当前源码 [chat.py](../../../stepbot/chat.py)
+当前源码 [chat.py](../../../stepbot/conversation/chat.py)
 
 ```python
 def start_new(self) -> None:
