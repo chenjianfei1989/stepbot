@@ -76,6 +76,7 @@ def main() -> int:
             recurring, task_queue = _load_background_jobs(SessionStore(), model, args.profile)
             return run_worker(workspace.WORKSPACE_ROOT, recurring, task_queue)
 
+        # 从工作区加载配置选中的基础提示词和片段，未配置时返回空元组。
         prompt_sections = load_prompt_pack(workspace.WORKSPACE_ROOT)
         # 按指定配置初始化模型客户端，并加载该配置启用的工具。
         model = ModelClient.from_env(args.profile)
