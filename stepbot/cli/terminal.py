@@ -2,6 +2,7 @@
 
 import sys
 from queue import Empty, Queue
+from shutil import get_terminal_size
 from threading import Thread
 
 from ..config import ConfigError
@@ -97,7 +98,7 @@ def read_once_question(question: str) -> str:
 def run_once(conversation: Conversation, question: str, *, tools_enabled: bool) -> int:
     """运行一次问答，将回复和工具提示分别写到标准输出和标准错误。"""
     if tools_enabled:
-        print(f"StepBot：{conversation.tool_status}", file=sys.stderr)
+        print(conversation.tool_status(get_terminal_size().columns), file=sys.stderr)
     try:
         reply = conversation.answer(
             question, on_tool=lambda activity: print(f"StepBot：{activity}", file=sys.stderr)
@@ -123,7 +124,7 @@ def run_interactive(conversation: Conversation, *, resumed: bool) -> int:
     print("输入 /skills 查看本地技能。")
     print("输入 /schedule 查看定时任务命令。")
     print("输入 /tasks 提交或查询后台问答任务。")
-    print(f"StepBot：{conversation.tool_status}")
+    print(conversation.tool_status(get_terminal_size().columns))
     print(f"StepBot：{status} ID：{conversation.session_id}")
 
     while True:

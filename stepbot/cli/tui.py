@@ -2,7 +2,7 @@
 
 from collections.abc import Callable
 
-from textual import on, work
+from textual import events, on, work
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, VerticalScroll
@@ -39,7 +39,7 @@ class ChatApp(App[None]):
     .user {
         background: $panel;
     }
-    #activity, #tool-activity {
+    #activity, #tool-status, #tool-activity {
         height: auto;
         padding: 0 1;
         color: $text-muted;
@@ -80,7 +80,8 @@ class ChatApp(App[None]):
                     classes=f"message {message['role']}",
                     markup=False,
                 )
-        yield Static(self._conversation.tool_status, id="tool-activity", markup=False)
+        yield Static(id="tool-status", markup=False)
+        yield Static(id="tool-activity", markup=False)
         yield Static("就绪", id="activity", markup=False)
         yield TextArea(
             id="composer", placeholder="回车换行，/history、/trim N、/memory、/docs、/graph、/skills、/schedule、/tasks",
@@ -96,8 +97,18 @@ class ChatApp(App[None]):
 
     def on_mount(self) -> None:
         self.query_one("#approval-controls", Horizontal).display = False
+        self.query_one("#tool-activity", Static).display = False
+        self._show_tool_status(self.size.width)
         self.query_one("#history", VerticalScroll).anchor()
         self.query_one("#composer", TextArea).focus()
+
+    def on_resize(self, event: events.Resize) -> None:
+        self._show_tool_status(event.size.width)
+
+    def _show_tool_status(self, width: int) -> None:
+        for status in self.query("#tool-status").results(Static):
+            # 屏幕和状态组件各占两列留白。
+            status.update(self._conversation.tool_status(width - 4))
 
     def _session_label(self) -> str:
         return f"StepBot  ·  模型配置 {self._profile}  ·  会话 ID {self._conversation.session_id}"
@@ -145,7 +156,7 @@ class ChatApp(App[None]):
         turn = TurnControl()
         self._active_turn = turn
         self._set_activity("模型正在生成回复…", busy=True)
-        self.query_one("#tool-activity", Static).update(self._conversation.tool_status)
+        self.query_one("#tool-activity", Static).display = False
         editor.text = ""
         editor.focus()
         response = Static("", classes="message assistant", markup=False)
@@ -199,7 +210,9 @@ class ChatApp(App[None]):
             )
             summary = "已显示并行委派结果"
         if self._active_turn is turn:
-            self.query_one("#tool-activity", Static).update(f"{self._conversation.tool_status}\n{summary}")
+            activity_panel = self.query_one("#tool-activity", Static)
+            activity_panel.update(summary)
+            activity_panel.display = True
 
     @work(thread=True)
     def _run_local_command(self, command: Callable[[], str]) -> None:
@@ -288,7 +301,7 @@ class ChatApp(App[None]):
         await history.remove_children()
         history.anchor()
         self.query_one("#session", Static).update(self._session_label())
-        self.query_one("#tool-activity", Static).update(self._conversation.tool_status)
+        self.query_one("#tool-activity", Static).display = False
         editor = self.query_one("#composer", TextArea)
         editor.text = ""
         editor.focus()

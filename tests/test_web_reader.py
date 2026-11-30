@@ -122,7 +122,7 @@ class WebReaderTests(unittest.TestCase):
                     "stepbot.tools.setup.read_settings", return_value=TOOL_DEFAULTS | {WEB_SETTING: permission},
                 ):
                     registry = ToolRegistry.from_env()
-                    self.assertIn(f"网页读取：{state}", registry.status())
+                    self.assertRegex(registry.status(240), rf"(?m)^{state} +│ .*网页读取")
                     self.assertEqual(registry.enabled, permission != "deny")
                     if permission == "ask":
                         outcome = registry.run(_web_call(), approve_tool=lambda _: False)

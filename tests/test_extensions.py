@@ -28,7 +28,7 @@ class ExtensionTests(unittest.TestCase):
         definition, = registry.definitions()
         name = definition["function"]["name"]
         self.assertEqual(name, "ext_text_stats_count")
-        self.assertIn("Python 扩展：执行前确认", registry.status())
+        self.assertRegex(registry.status(240), r"(?m)^执行前确认 +│ .*Python 扩展")
         self.assertTrue(registry.has_external_output(name))
         call = {"id": "extension-test", "type": "function", "function": {
             "name": name, "arguments": '{"text": "Python Java"}',
@@ -53,7 +53,7 @@ class ExtensionTests(unittest.TestCase):
 
     def test_disabled_invalid_and_missing_extensions(self) -> None:
         with patch("stepbot.tools.setup.read_settings", return_value=TOOL_DEFAULTS):
-            self.assertIn("Python 扩展：已停用", ToolRegistry.from_env().status())
+            self.assertRegex(ToolRegistry.from_env().status(240), r"(?m)^已停用 +│ .*Python 扩展")
         with TemporaryDirectory() as directory:
             workspace = Path(directory)
             self.assertEqual(load_extensions(workspace, "").tools, ())

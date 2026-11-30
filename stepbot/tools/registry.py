@@ -17,10 +17,11 @@ from ..tool_script import MAX_SCRIPT_ARGUMENT_CHARS, MAX_SCRIPT_STEPS, ToolScrip
 from .activity import ToolActivity
 from .builtin import CALCULATOR, CURRENT_DATETIME, WAIT_TOOL_NAME
 from .execution_tools import PYTHON_INFO, RUN_PYTHON, RUN_SHELL
-from .file_changes import PATCH_TEXT, WRITE_TEXT
+from .file_changes import DELETE_FILE, MOVE_FILE, PATCH_TEXT, WRITE_TEXT
 from .files import FILE_INFO, LIST_FILES, READ_TEXT
 from .help_tools import GET_SETTINGS_NAME
 from .setup import build_registry
+from .status import format_status_table
 from .types import APPROVAL_REQUIRED, Tool, ToolContext, ToolError, ToolProposal, _confirm_tool
 from .weather import GET_WEATHER
 from .web_reader import READ_WEB_PAGE
@@ -150,8 +151,8 @@ class ToolRegistry:
         """返回本次启动是否注册了内置工具。"""
         return bool(self._tools)
 
-    def status(self) -> str:
-        """返回内置工具的启用状态。"""
+    def status(self, width: int = 88) -> str:
+        """按使用状态分组，返回供终端显示的工具表格。"""
         labels = (
             (CALCULATOR.name, "计算器"),
             (CURRENT_DATETIME.name, "日期时间"),
@@ -161,7 +162,9 @@ class ToolRegistry:
             (READ_TEXT.name, "文本读取"),
             (LIST_FILES.name, "文件搜索"),
             (WRITE_TEXT.name, "文本写入"),
-            (FILE_INFO.name, "文件管理"),
+            (FILE_INFO.name, "文件管理（查询）"),
+            (MOVE_FILE.name, "移动文件"),
+            (DELETE_FILE.name, "删除文件"),
             (PATCH_TEXT.name, "补丁编辑"),
             (GET_SETTINGS_NAME, "设置与帮助"),
             (RUN_SHELL.name, "Shell 测试"),
@@ -170,7 +173,7 @@ class ToolRegistry:
             ("delegate_task", "Agent 委派"),
             ("mcp_local_word_count", "本地 MCP"),
         )
-        states = []
+        groups: dict[str, list[str]] = {"已启用": [], "执行前确认": [], "已停用": []}
         for name, label in labels:
             tool = self._tools.get(name)
             if tool is None:
@@ -179,7 +182,7 @@ class ToolRegistry:
                 state = "执行前确认"
             else:
                 state = "已启用"
-            states.append(f"{label}：{state}")
+            groups[state].append(label)
         remote_names = {name for name in self._tools if name.startswith(REMOTE_MCP_TOOL_PREFIX)}
         if not remote_names:
             remote_state = "已停用"
@@ -187,18 +190,21 @@ class ToolRegistry:
             remote_state = "执行前确认"
         else:
             remote_state = "已启用"
-        states.append(f"远程 MCP：{remote_state}")
+        groups[remote_state].append("远程 MCP")
         has_extension_tools = any(name.startswith(EXTENSION_TOOL_PREFIX) for name in self._tools)
+        extension_label = "Python 扩展"
         if has_extension_tools:
             extension_state = "执行前确认"
         elif self._subscriptions:
-            extension_state = "已订阅事件"
+            extension_state = "已启用"
+            extension_label += "（已订阅事件）"
         elif self.extension_services:
-            extension_state = "后台服务已注册"
+            extension_state = "已启用"
+            extension_label += "（后台服务已注册）"
         else:
             extension_state = "已停用"
-        states.append(f"Python 扩展：{extension_state}")
-        return " · ".join(states)
+        groups[extension_state].append(extension_label)
+        return format_status_table(groups, width)
 
     def run(
         self, call: ToolCall, *, wait: Callable[[int], None] = sleep,

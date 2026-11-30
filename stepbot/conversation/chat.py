@@ -144,10 +144,9 @@ class Conversation:
         context_turns = (len(self.history) - self._context_start) // 2
         return f"已保存 {saved_turns} 轮对话，当前模型上下文保留 {context_turns} 轮。"
 
-    @property
-    def tool_status(self) -> str:
-        """返回一行工具启用状态，供终端显示。"""
-        return self._tools.status()
+    def tool_status(self, width: int = 88) -> str:
+        """返回按终端宽度排版的工具状态。"""
+        return self._tools.status(width)
 
     def answer(
         self,

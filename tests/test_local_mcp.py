@@ -20,7 +20,7 @@ class LocalMCPTests(unittest.TestCase):
             patch("stepbot.mcp.local.discover_local_tools") as discover,
         ):
             registry = ToolRegistry.from_env()
-        self.assertIn("本地 MCP：已停用", registry.status())
+        self.assertRegex(registry.status(240), r"(?m)^已停用 +│ .*本地 MCP")
         discover.assert_not_called()
 
     @unittest.skipUnless(find_spec("mcp"), "需要可选 MCP 依赖")
@@ -28,7 +28,7 @@ class LocalMCPTests(unittest.TestCase):
         settings = TOOL_DEFAULTS | {LOCAL_MCP_SETTING: "ask"}
         with patch("stepbot.tools.setup.read_settings", return_value=settings):
             registry = ToolRegistry.from_env()
-        self.assertIn("本地 MCP：执行前确认", registry.status())
+        self.assertRegex(registry.status(240), r"(?m)^执行前确认 +│ .*本地 MCP")
         definition, = registry.definitions()
         self.assertEqual(definition["function"]["name"], _TOOL_NAME)
         self.assertEqual(definition["function"]["parameters"]["required"], ["text"])

@@ -2,6 +2,8 @@
 
 在项目 `.env` 中设置所需的工具权限，然后重新启动。也可运行 `uv run python main.py --configure` 修改开关。
 
+启动时的工具表按「已启用」「执行前确认」「已停用」分组。工具较多时在同一组内继续换行，文件查询和需要确认的移动、删除操作分别显示。
+
 | 设置 | 可用工具 |
 | --- | --- |
 | `STEPBOT_TOOL_CALCULATOR` | `calculator` 执行四则运算。 |
@@ -227,7 +229,7 @@ $request.body.messages[0].content
 uv run --extra mcp python main.py
 ```
 
-启动时 StepBot 会通过标准输入输出连接项目自带的 MCP 服务，获取工具名称和参数。终端应显示「本地 MCP：执行前确认」。在 `你：` 后输入「请用本地 MCP 词数工具统计 Python Java MCP 有几个词」，看到确认提示后输入 `y`。终端应显示 `mcp_local_word_count` 已执行，工具结果为 `{"word_count": 3}`，模型随后根据结果作答。这里以空白分词，适合对照这组有空格的输入。
+启动时 StepBot 会通过标准输入输出连接项目自带的 MCP 服务，获取工具名称和参数。工具表的「执行前确认」一组应列出「本地 MCP」。在 `你：` 后输入「请用本地 MCP 词数工具统计 Python Java MCP 有几个词」，看到确认提示后输入 `y`。终端应显示 `mcp_local_word_count` 已执行，工具结果为 `{"word_count": 3}`，模型随后根据结果作答。这里以空白分词，适合对照这组有空格的输入。
 
 默认值为 `deny`。设为 `allow` 时可以直接调用，设为 `ask` 时使用现有终端审批。发现工具和实际调用各自打开短连接，结束后关闭服务进程。演示只连接项目自带的本地服务。MCP 结果沿用外部内容标记和每轮工具调用额度。
 
@@ -255,7 +257,7 @@ uv run --extra mcp python -B -m unittest discover -s tests -p test_remote_mcp.py
 
 ## 加载 Python 扩展
 
-在项目 `.env` 设置 `STEPBOT_PYTHON_EXTENSIONS=text_stats`，从项目根目录运行 `uv run python main.py`。启动时会加载 `extensions/text_stats.py`。终端应显示「Python 扩展：执行前确认」。
+在项目 `.env` 设置 `STEPBOT_PYTHON_EXTENSIONS=text_stats`，从项目根目录运行 `uv run python main.py`。启动时会加载 `extensions/text_stats.py`。工具表的「执行前确认」一组应列出「Python 扩展」。
 
 在 `你：` 后输入「请用 Python 扩展工具统计原文 Python Java 的字符数和词数」。看到 `ext_text_stats_count` 的参数预览后输入 `y`。工具应返回 `{"characters": 11, "words": 2}`。空格计入字符数，词数按空白分隔。输入 `n` 可拒绝本次调用。
 

@@ -85,7 +85,7 @@ class WeatherTests(unittest.TestCase):
                     "stepbot.tools.setup.read_settings", return_value=TOOL_DEFAULTS | {WEATHER_SETTING: permission}
                 ):
                     registry = ToolRegistry.from_env()
-                    self.assertIn(f"天气查询：{state}", registry.status())
+                    self.assertRegex(registry.status(240), rf"(?m)^{state} +│ .*天气查询")
                     self.assertEqual(
                         [item["function"]["name"] for item in registry.definitions()],
                         [] if permission == "deny" else [GET_WEATHER.name],

@@ -41,7 +41,7 @@ class ShellToolTests(unittest.TestCase):
             for permission in ("allow", "ask"):
                 with self.subTest(permission=permission):
                     enabled = self.registry(permission)
-                    self.assertIn("Shell 测试：执行前确认", enabled.status())
+                    self.assertRegex(enabled.status(240), r"(?m)^执行前确认 +│ .*Shell 测试")
                     self.assertIn("error", enabled.run(call))
                     self.assertIn("用户已拒绝", enabled.run(call, approve_tool=lambda _: False)["error"])
             run.assert_not_called()

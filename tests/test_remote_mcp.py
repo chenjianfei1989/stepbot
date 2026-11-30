@@ -27,7 +27,7 @@ class RemoteMCPTests(unittest.TestCase):
             patch("stepbot.tools.setup.read_settings", return_value=TOOL_DEFAULTS),
             patch("stepbot.mcp.remote.discover_remote_tools") as discover,
         ):
-            self.assertIn("远程 MCP：已停用", ToolRegistry.from_env().status())
+            self.assertRegex(ToolRegistry.from_env().status(240), r"(?m)^已停用 +│ .*远程 MCP")
             discover.assert_not_called()
         with (
             patch("stepbot.mcp.remote.read_settings", return_value=_SETTINGS | {REMOTE_MCP_URL_SETTING: "http://example.invalid/mcp"}),
@@ -77,7 +77,7 @@ class RemoteMCPTests(unittest.TestCase):
             patch("httpx.AsyncClient", side_effect=test_client),
         ):
             registry = ToolRegistry.from_env()
-            self.assertIn("远程 MCP：执行前确认", registry.status())
+            self.assertRegex(registry.status(240), r"(?m)^执行前确认 +│ .*远程 MCP")
             definition, = registry.definitions()
             self.assertEqual(definition["function"]["name"], _TOOL)
             self.assertNotIn(_TOKEN, json.dumps(definition))
