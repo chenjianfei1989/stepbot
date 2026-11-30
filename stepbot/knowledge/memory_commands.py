@@ -21,6 +21,7 @@ def parse_memory_command(command: str) -> tuple[str, str] | None:
 
 
 def _positive_number(text: str, maximum: int) -> int | None:
+    """解析记忆记录编号或页码，拒绝超出范围的输入。"""
     if len(text) > 20 or not text.isascii() or not text.isdecimal():
         return None
     number = int(text)
@@ -28,6 +29,7 @@ def _positive_number(text: str, maximum: int) -> int | None:
 
 
 def _format_entries(entries: list[tuple[int, str]], title: str) -> str:
+    """把记忆编号和偏好内容整理成终端列表。"""
     if not entries:
         return f"{title}：无记录。"
     lines = [title]

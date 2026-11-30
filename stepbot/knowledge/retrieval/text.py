@@ -36,6 +36,7 @@ class Match:
 
     @property
     def citation(self) -> str:
+        """将文件相对路径和原文行号范围拼成引用。"""
         return f"{self.source}:L{self.chunk.start_line}-L{self.chunk.end_line}"
 
 
@@ -90,6 +91,7 @@ def rank_matches(query: str, matches: Iterable[Match]) -> list[Match]:
     single_han = {term for term in query_terms if len(term) == 1 and _HAN.fullmatch(term)}
 
     def candidates():
+        """遍历候选片段，计算查询词及完整查询匹配的得分。"""
         for match in matches:
             normalized = unicodedata.normalize("NFKC", f"{match.source}\n{match.chunk.text}").casefold()
             found = query_terms & _terms(normalized)

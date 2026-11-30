@@ -112,9 +112,11 @@ class Assignment:
     task: str
 
     def preview(self) -> str:
+        """生成包含专用 Agent、模型配置和任务正文的确认预览。"""
         return f"{self.agent.name}（模型配置 {self.agent.profile}）\n{self.task}"
 
     def run(self, context: ToolContext) -> dict[str, object]:
+        """检查本轮是否中止，执行委派并返回可交给主模型的结果。"""
         if context.check_cancelled is not None:
             context.check_cancelled()
         reply = self.agent.answer(self.task, context)
@@ -122,6 +124,7 @@ class Assignment:
 
 
 def _read_assignment(arguments: object, specialists: dict[str, Specialist]) -> Assignment:
+    """验证委派参数并解析出已配置的专用 Agent。"""
     if not isinstance(arguments, dict) or arguments.keys() != {"agent", "task"}:
         raise ToolError("每项委派需要 agent 和 task 参数。")
     name, task = arguments["agent"], arguments["task"]
@@ -137,6 +140,7 @@ def build_delegation_tools(workspace: Path, tools: "ToolRegistry", permission: s
     specialists = _load_specialists(workspace, tools)
 
     def delegate(arguments: dict[str, object], context: ToolContext) -> str:
+        """准备并确认单项委派，再执行任务并返回结果。"""
         assignment = _read_assignment(arguments, specialists)
         agent = assignment.agent
         if permission == "ask":
@@ -147,6 +151,7 @@ def build_delegation_tools(workspace: Path, tools: "ToolRegistry", permission: s
             raise ToolError(f"专用 Agent {agent.name} 失败：{error}") from None
 
     def delegate_batch(arguments: dict[str, object], context: ToolContext) -> str:
+        """校验两项独立任务并确认批次，再汇总它们的执行结果。"""
         tasks = arguments.get("tasks")
         if arguments.keys() != {"tasks"} or not isinstance(tasks, list) or len(tasks) != _BATCH_SIZE:
             raise ToolError(f"请提供 {_BATCH_SIZE} 项独立子任务。")

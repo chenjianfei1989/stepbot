@@ -13,16 +13,19 @@ from stepbot.processes.execution import ExecutionError, ExecutionResult, run_pro
 
 class ExecutionTests(unittest.TestCase):
     def setUp(self) -> None:
+        """创建隔离的临时目录，供测试进程写入文件。"""
         temporary = self.enterContext(TemporaryDirectory(prefix="StepBot execution "))
         self.workspace = Path(temporary).resolve()
 
     def run_python(self, code: str, *args: str, **limits) -> ExecutionResult:
+        """用当前 Python 解释器在测试工作区执行指定的短脚本。"""
         return run_process(
             [sys.executable, "-I", "-X", "utf8", "-u", "-c", code, *args],
             workspace=self.workspace, **limits,
         )
 
     def test_workspace_environment_and_arguments(self) -> None:
+        """核对进程工作目录、环境变量和参数的传入方式。"""
         directory = self.workspace / "sample"
         directory.mkdir()
         source = """
@@ -47,11 +50,13 @@ sys.exit(7)
         self.assertFalse(result.output_truncated)
 
     def test_rejects_invalid_working_directory(self) -> None:
+        """验证不存在或超出允许范围的工作目录被拒绝。"""
         for directory in (Path(".."), self.workspace, Path("missing")):
             with self.subTest(directory=directory), self.assertRaises(ExecutionError):
                 self.run_python("pass", cwd=directory)
 
     def test_output_cap_uses_bytes_and_marks_overflow(self) -> None:
+        """验证按字节限制进程输出，同时报告输出已被截断。"""
         exact = self.run_python("import os; os.write(1, b'x' * 1024)", max_output_bytes=1024)
         self.assertEqual(exact.output, b"x" * 1024)
         self.assertFalse(exact.output_truncated)
@@ -60,6 +65,7 @@ sys.exit(7)
         self.assertTrue(excess.output_truncated)
 
     def test_reaps_descendants_after_exit_and_timeout(self) -> None:
+        """验证主进程正常结束或超时后，派生进程都得到回收。"""
         child = """
 import sys
 import time
@@ -97,6 +103,7 @@ time.sleep(float(sys.argv[4]))
         self.assertEqual(list(self.workspace.glob("survived-*")), [])
 
     def test_cancellation_reaches_running_process(self) -> None:
+        """验证取消信号能够到达正在执行的子进程。"""
         class Cancelled(Exception):
             pass
 
@@ -110,6 +117,7 @@ time.sleep(10)
 """
 
         def check_cancelled() -> None:
+            """等测试进程写出就绪标记后触发取消。"""
             if ready.exists():
                 raise Cancelled
 

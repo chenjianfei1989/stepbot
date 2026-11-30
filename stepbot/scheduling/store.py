@@ -29,6 +29,7 @@ class RecurringStore:
     """使用与文档索引和关系图谱一致的工作区隔离方式。"""
 
     def __init__(self, open_cursor: Callable[[], AbstractContextManager[MySQLCursorAbstract]], workspace: Path) -> None:
+        """绑定数据库游标工厂与工作区，并创建重复提醒表。"""
         self._cursor = open_cursor
         self._workspace = sha256(os.path.normcase(str(workspace.resolve())).encode("utf-8")).digest()
         with self._cursor() as cursor:
@@ -50,6 +51,7 @@ class RecurringStore:
             )
 
     def add(self, kind: RecurrenceKind, expression: str, message: str, due: datetime) -> RecurringReminder:
+        """保存重复规则和首次触发时间，返回带编号的计划。"""
         with self._cursor() as cursor:
             cursor.execute(
                 "INSERT INTO stepbot_recurring_schedules (workspace_key, kind, expression, message, next_at) "
@@ -59,6 +61,7 @@ class RecurringStore:
             return RecurringReminder(cursor.lastrowid, kind, expression, message, due)
 
     def list_reminders(self) -> tuple[RecurringReminder, ...]:
+        """按编号列出当前工作区的重复提醒。"""
         with self._cursor() as cursor:
             cursor.execute(
                 f"SELECT {_FIELDS} FROM stepbot_recurring_schedules WHERE workspace_key = %s ORDER BY id",
@@ -67,6 +70,7 @@ class RecurringStore:
             return tuple(_reminder(row) for row in cursor)
 
     def get(self, identifier: int) -> RecurringReminder:
+        """按编号读取当前工作区的一条重复提醒。"""
         with self._cursor() as cursor:
             cursor.execute(
                 f"SELECT {_FIELDS} FROM stepbot_recurring_schedules WHERE workspace_key = %s AND id = %s",
@@ -78,6 +82,7 @@ class RecurringStore:
             return _reminder(row)
 
     def earliest(self) -> RecurringReminder | None:
+        """查询还没有取消且下一次触发时间最早的计划。"""
         with self._cursor() as cursor:
             cursor.execute(
                 f"SELECT {_FIELDS} FROM stepbot_recurring_schedules WHERE workspace_key = %s AND cancelled = 0 "
@@ -87,6 +92,7 @@ class RecurringStore:
             return _reminder(row) if row is not None else None
 
     def cancel(self, identifier: int) -> bool:
+        """取消当前工作区中仍有效的指定重复提醒。"""
         with self._cursor() as cursor:
             cursor.execute(
                 "UPDATE stepbot_recurring_schedules SET cancelled = 1 WHERE workspace_key = %s AND id = %s "

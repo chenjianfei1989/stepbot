@@ -24,6 +24,7 @@ class DocumentIndex:
     def __init__(
         self, open_cursor: Callable[[], AbstractContextManager[MySQLCursorAbstract]], workspace: Path
     ) -> None:
+        """绑定当前工作区和数据库游标工厂，并初始化文档索引表。"""
         self._cursor = open_cursor
         self._workspace_key = sha256(os.path.normcase(str(workspace.resolve())).encode("utf-8")).digest()
         with self._cursor() as cursor:

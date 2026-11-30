@@ -21,6 +21,7 @@ from stepbot.tools import ToolRegistry
 
 class TaskQueueTests(unittest.TestCase):
     def setUp(self) -> None:
+        """为任务队列测试准备独立的工作目录和存储。"""
         self.workspace = Path(self.enterContext(TemporaryDirectory()))
         self.database = self.workspace / "tasks.sqlite"
         self.now = 1000
@@ -36,6 +37,7 @@ class TaskQueueTests(unittest.TestCase):
             connection.create_function("TIMESTAMPADD", 3, lambda unit, seconds, now: now + seconds)
             with closing(connection.cursor()) as cursor:
                 def execute(sql, parameters=()):
+                    """把任务表使用的 MySQL 语法转换成 SQLite 语法并执行。"""
                     if sql.lstrip().startswith("CREATE TABLE"):
                         sql = (
                             "CREATE TABLE IF NOT EXISTS stepbot_background_tasks ("
@@ -51,10 +53,12 @@ class TaskQueueTests(unittest.TestCase):
                 yield CursorAdapter(cursor, execute)
 
     def test_background_reply_leaves_foreground_conversation_available(self) -> None:
+        """验证后台任务生成回复时前台仍能继续对话。"""
         release_reply = Event()
 
         class Model:
             def stream_reply(self, messages, **options):
+                """模拟前台和后台收到各自的模型回复。"""
                 if messages[-1]["content"] == "后台问题":
                     yield "后台"
                     if not release_reply.wait(5):
@@ -68,6 +72,7 @@ class TaskQueueTests(unittest.TestCase):
         conversation = Conversation(model, Mock(), None, ToolRegistry(), task_queue=queue)
 
         def command(text):
+            """发送前台命令并收集处理结果。"""
             return conversation.local_data_command(text)()
 
         with queue.running():
@@ -89,6 +94,7 @@ class TaskQueueTests(unittest.TestCase):
         self.assertIsNone(reopened.claim("default"))
 
     def test_only_matching_workspace_and_profile_can_claim_and_save_failure(self) -> None:
+        """验证只有匹配的工作区和配置能领取任务并保存失败结果。"""
         identifier = self.store.add("work", "独立问题")
         other_workspace = TaskStore(self.open_cursor, self.workspace / "other")
         self.assertIsNone(other_workspace.claim("work"))
@@ -107,12 +113,14 @@ class TaskQueueTests(unittest.TestCase):
             other_workspace.get(identifier)
 
     def test_append_keeps_new_claim_and_cancel_rejects_old_writes(self) -> None:
+        """验证追加指令后保留新领取记录且取消会拒绝旧结果。"""
         queue = TaskQueue(self.store, Mock(), "default")
         identifier = queue.submit("原问题")
         first = self.store.claim("default")
         self.store.mark_receiving(first)
 
         def command(text):
+            """执行任务管理命令以模拟追加或取消。"""
             return manage_tasks(queue, parse_tasks_command(text))
 
         self.assertIn("重新排队", command(f"/tasks append T{identifier} 补充  保留空格"))
@@ -140,6 +148,7 @@ class TaskQueueTests(unittest.TestCase):
         self.assertIsNone(self.store.claim("default"))
 
     def test_append_interrupts_old_stream_and_regenerates_with_instruction(self) -> None:
+        """验证追加指令会中止旧回复并按新指令重新生成。"""
         streaming = Event()
         instruction_saved = Event()
         closed = Event()
@@ -148,6 +157,7 @@ class TaskQueueTests(unittest.TestCase):
 
         class Model:
             def stream_reply(self, messages, *, check_cancelled):
+                """用流式响应模拟旧回复和按新指令生成的回复。"""
                 check_cancelled()
                 if "补充说明：用 Java 对比" in messages[0]["content"]:
                     yield "依据补充说明重新生成"
@@ -180,6 +190,7 @@ class TaskQueueTests(unittest.TestCase):
         self.assertEqual(self.store.get(identifier).outcome, "依据补充说明重新生成")
 
     def test_expired_claim_is_recovered_once_and_keeps_saved_results(self) -> None:
+        """验证过期任务只会被收回一次且保留已保存结果。"""
         finished = self.store.add("default", "已完成任务")
         self.store.finish(self.store.claim("default"), "completed", "保存的结果")
         identifier = self.store.add("default", "中断任务")
@@ -207,6 +218,7 @@ class TaskQueueTests(unittest.TestCase):
         self.assertIsNone(other.claim("default"))
 
     def test_ticket_respects_workspace_profile_and_revision(self) -> None:
+        """验证任务凭据必须匹配工作区、配置和版本。"""
         identifier = self.store.add("default", "派发测试")
         before_append = self.store.pending("default")
         self.assertTrue(self.store.append(identifier, "补充", 100))
@@ -219,6 +231,7 @@ class TaskQueueTests(unittest.TestCase):
         self.assertIsNone(self.store.claim("default", current))
 
     def test_list_displays_dispatch_error_from_a_single_read(self) -> None:
+        """验证任务列表一次读取即可显示派发错误。"""
         queue = TaskQueue(self.store, Mock(), "default")
         # 模拟后台线程在终端查询期间恢复连接，下一次读取已经没有错误。
         with patch.object(
@@ -230,12 +243,14 @@ class TaskQueueTests(unittest.TestCase):
         dispatch_error.assert_called_once_with()
 
     def test_stop_requeues_claim_that_arrives_during_shutdown(self) -> None:
+        """验证停止期间拿到的任务会放回队列。"""
         claiming = Event()
         release = Event()
         identifier = self.store.add("default", "退出时仍在领取的任务")
         model = Mock()
 
         def claim(profile):
+            """模拟在停止过程中领取任务。"""
             claiming.set()
             if not release.wait(5):
                 return None
@@ -253,12 +268,14 @@ class TaskQueueTests(unittest.TestCase):
         self.assertEqual(self.store.claim("default").id, identifier)
 
     def test_waiting_model_keeps_its_claim_through_heartbeat(self) -> None:
+        """验证等待模型时工作进程会定期延长领取期限。"""
         waiting = Event()
         release = Event()
         renewed = Event()
 
         class Model:
             def stream_reply(self, messages, **options):
+                """模拟等待一段时间后才返回模型回复。"""
                 waiting.set()
                 if not release.wait(5):
                     raise ModelError("等待测试信号超时。")
@@ -267,6 +284,7 @@ class TaskQueueTests(unittest.TestCase):
         renew = self.store.renew_lease
 
         def record_renewal(task):
+            """记录领取期限的续期操作。"""
             result = renew(task)
             if result and self.now >= 1030:
                 renewed.set()
@@ -293,11 +311,14 @@ class TaskQueueTests(unittest.TestCase):
 
 class CursorAdapter:
     def __init__(self, cursor, execute):
+        """保存 SQLite 游标和替换后的 SQL 执行函数。"""
         self._cursor = cursor
         self.execute = execute
 
     def __iter__(self):
+        """遍历 SQLite 游标中的查询结果。"""
         return iter(self._cursor)
 
     def __getattr__(self, name):
+        """把适配器未定义的属性查询转发给 SQLite 游标。"""
         return getattr(self._cursor, name)

@@ -56,6 +56,7 @@ class TaskStore:
     def __init__(
         self, open_cursor: Callable[[], AbstractContextManager[MySQLCursorAbstract]], workspace: Path,
     ) -> None:
+        """绑定工作区与数据库游标，并创建或升级后台任务表。"""
         self._cursor = open_cursor
         self._workspace = sha256(os.path.normcase(str(workspace.resolve())).encode("utf-8")).digest()
         with self._cursor() as cursor:
@@ -97,6 +98,7 @@ class TaskStore:
                 raise
 
     def add(self, profile: str, prompt: str) -> int:
+        """把问题按模型配置加入队列，返回数据库分配的任务编号。"""
         with self._cursor() as cursor:
             cursor.execute(
                 "INSERT INTO stepbot_background_tasks (workspace_key, profile, prompt) VALUES (%s, %s, %s)",
@@ -105,6 +107,7 @@ class TaskStore:
             return cursor.lastrowid
 
     def recent(self) -> tuple[Task, ...]:
+        """列出工作区最近的任务及问题摘要。"""
         with self._cursor() as cursor:
             cursor.execute(
                 "SELECT id, profile, state, receiving, SUBSTRING(prompt, 1, 60) FROM stepbot_background_tasks "
@@ -113,6 +116,7 @@ class TaskStore:
             return tuple(Task(*row) for row in cursor)
 
     def get(self, identifier: int) -> Task:
+        """读取当前工作区一条任务的完整状态和结果。"""
         with self._cursor() as cursor:
             cursor.execute(
                 "SELECT id, profile, state, receiving, prompt, outcome FROM stepbot_background_tasks "
@@ -180,6 +184,7 @@ class TaskStore:
             return cursor.rowcount == 1
 
     def cancel(self, identifier: int) -> bool:
+        """取消排队中或运行中的任务，并清除当前租约。"""
         with self._cursor() as cursor:
             cursor.execute(
                 "UPDATE stepbot_background_tasks SET state = 'cancelled', receiving = 0, lease_until = NULL "
@@ -207,6 +212,7 @@ class TaskStore:
             return cursor.rowcount == 1
 
     def mark_receiving(self, task: ClaimedTask) -> None:
+        """对仍持有效租约的任务标记已收到首个回复片段。"""
         with self._cursor() as cursor:
             cursor.execute(
                 "UPDATE stepbot_background_tasks SET receiving = 1 "

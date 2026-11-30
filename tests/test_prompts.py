@@ -20,6 +20,7 @@ from stepbot.tools import ToolRegistry
 
 class PromptPackTests(unittest.TestCase):
     def setUp(self) -> None:
+        """创建临时的提示词包目录和测试文件。"""
         self.workspace = Path(self.enterContext(TemporaryDirectory()))
         self.pack = self.workspace / "prompts" / "demo"
         self.pack.mkdir(parents=True)
@@ -28,6 +29,7 @@ class PromptPackTests(unittest.TestCase):
         (self.pack / "second.md").write_text("片段乙", encoding="utf-8")
 
     def test_configured_order_reaches_model_request(self) -> None:
+        """验证基础提示和配置的片段顺序会进入模型请求。"""
         (self.pack / "pack.toml").write_text(
             'base = "base.md"\nfragments = ["second.md", "first.md"]', encoding="utf-8",
         )
@@ -60,6 +62,7 @@ class PromptPackTests(unittest.TestCase):
         self.assertIn("资料正文标记", user["content"])
 
     def test_missing_or_invalid_pack_is_reported_when_selected(self) -> None:
+        """验证选中的提示词包缺失、格式无效或超限时能报告配置错误。"""
         with patch.dict("os.environ", {PROMPT_PACK_SETTING: ""}):
             self.assertEqual(load_prompt_pack(self.workspace), ())
         with patch.dict("os.environ", {PROMPT_PACK_SETTING: "demo"}):

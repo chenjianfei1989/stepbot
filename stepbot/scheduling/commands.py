@@ -25,17 +25,20 @@ def parse_schedule_command(command: str) -> list[str] | None:
 
 
 def _number(value: str) -> int:
+    """将提醒编号或间隔秒数解析为整数。"""
     if not value.isascii() or not value.isdecimal() or len(value) > 18:
         raise SessionError(_USAGE)
     return int(value)
 
 
 def _describe(reminder: ScheduledReminder) -> str:
+    """把一次性提醒的编号、状态和本地计划时间格式化成一行。"""
     due = reminder.due_at.astimezone().isoformat(timespec="seconds")
     return f"#{reminder.id} {_STATES[reminder.state]} · 计划 {due} · {terminal_text(reminder.message)}"
 
 
 def _describe_recurring(reminder: RecurringReminder) -> str:
+    """把重复规则、下一次时间和触发次数格式化成一行。"""
     plan = f"每 {reminder.expression} 秒" if reminder.kind == "interval" else f"cron {reminder.expression}（UTC）"
     if reminder.cancelled:
         schedule = "已取消"

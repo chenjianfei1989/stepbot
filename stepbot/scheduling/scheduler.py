@@ -30,6 +30,7 @@ class Scheduler:
     """用一个工作线程处理本次运行中的提醒。"""
 
     def __init__(self) -> None:
+        """初始化进程内的提醒表和工作线程使用的条件变量。"""
         self._changed = Condition()
         self._reminders: dict[int, ScheduledReminder] = {}
         self._running = False
@@ -71,6 +72,7 @@ class Scheduler:
             return tuple(self._reminders.values())
 
     def _get_reminder(self, identifier: int) -> ScheduledReminder:
+        """按编号返回提醒，找不到时给出可显示的错误。"""
         reminder = self._reminders.get(identifier)
         if reminder is None:
             raise SessionError(f"找不到定时任务 #{identifier}。")

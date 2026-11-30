@@ -40,6 +40,7 @@ class Conversation:
         recurring: RecurringScheduler | None = None,
         task_queue: TaskQueue | None = None,
     ) -> None:
+        """保存对话依赖，恢复已有历史或创建一个空会话。"""
         self._model = model
         self._sessions = sessions
         self._tools = tools
@@ -115,14 +116,17 @@ class Conversation:
         return None
 
     def _manage_graph(self, arguments: str) -> str:
+        """检查图谱是否已初始化，再执行关系图谱命令。"""
         if self._graph is None:
             raise SessionError("关系图谱尚未初始化。")
         return manage_graph(self._graph, arguments)
 
     def _manage_documents(self, action: str, argument: str) -> str:
+        """在当前工作区的文档索引上执行管理操作。"""
         return manage_documents(self._document_index(), action, argument)
 
     def _document_index(self) -> DocumentIndex:
+        """返回已初始化的文档索引，缺少索引时提示终端。"""
         if self._documents is None:
             raise SessionError("本地文档索引尚未初始化。")
         return self._documents

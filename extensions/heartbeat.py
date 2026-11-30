@@ -27,6 +27,7 @@ def _heartbeat() -> Iterator[None]:
     stop = Event()
 
     def work() -> None:
+        """周期性记录心跳，收到停止信号或写日志失败时退出。"""
         while not stop.wait(2):
             try:
                 _record("heartbeat")

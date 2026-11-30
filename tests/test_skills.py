@@ -13,6 +13,7 @@ from stepbot.tools import ToolRegistry
 
 class LocalSkillTests(unittest.TestCase):
     def setUp(self) -> None:
+        """准备临时技能目录、模拟模型和测试会话。"""
         self.workspace = Path(self.enterContext(TemporaryDirectory()))
         directory = self.workspace / "skills" / "brief-summary"
         directory.mkdir(parents=True)
@@ -23,6 +24,7 @@ class LocalSkillTests(unittest.TestCase):
         self.requests = []
 
         def reply(messages, **kwargs):
+            """记录发送给测试模型的消息，并返回预定的文字。"""
             self.requests.append(list(messages))
             yield "示例答复"
 
@@ -36,11 +38,13 @@ class LocalSkillTests(unittest.TestCase):
         )
 
     def command(self, command: str) -> str:
+        """解析并执行技能命令，取得终端应显示的结果。"""
         local = self.conversation.local_data_command(command)
         assert local is not None
         return local()
 
     def test_list_activate_use_and_turn_off(self) -> None:
+        """验证技能可以列出、激活、参与模型请求和停用。"""
         self.assertIn("本地技能：brief-summary", self.command("/skills list"))
         self.assertIn("当前技能：无", self.command("/skills"))
         self.assertIn("已激活技能", self.command("/skills use brief-summary"))
@@ -62,6 +66,7 @@ class LocalSkillTests(unittest.TestCase):
         self.assertIn("当前技能：无", self.command("/skills list"))
 
     def test_bad_files_and_names_leave_active_skill_in_place(self) -> None:
+        """验证文件或技能名称无效时，原来的激活状态仍可用。"""
         self.command("/skills use brief-summary")
         previous = self.skills.active
         for name in ("../brief-summary", "unknown"):
@@ -74,6 +79,7 @@ class LocalSkillTests(unittest.TestCase):
         self.assertIs(self.skills.active, previous)
 
     def test_install_uses_previewed_bytes_and_requires_explicit_activation(self) -> None:
+        """验证安装保存的是预览过的内容，并且需要单独激活。"""
         url = "https://example.org/skills/SKILL.md"
         final_url = "https://example.org/releases/SKILL.md"
         data = "# 新技能\n请先写一个摘要。\n".encode()
@@ -95,6 +101,7 @@ class LocalSkillTests(unittest.TestCase):
         self.assertIn("请先写一个摘要。", self.requests[-1][0]["content"])
 
     def test_cancel_and_existing_destination_prevent_installation(self) -> None:
+        """验证取消和同名目录冲突都能阻止安装。"""
         url = "https://example.org/SKILL.md"
         target = self.workspace / "skills" / "published" / "SKILL.md"
         response = url, "text/plain", None, b"# Demo"

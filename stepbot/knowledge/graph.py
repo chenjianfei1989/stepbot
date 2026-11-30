@@ -26,6 +26,7 @@ class Edge(NamedTuple):
 
 
 def _validate_name(value: str, limit: int, label: str) -> str:
+    """清理关系字段的首尾空白，并校验名称是否在长度范围内。"""
     value = value.strip()
     if not value or len(value) > limit or not value.isprintable():
         raise SessionError(f"{label}须为 1 到 {limit} 个可打印字符。")
@@ -33,6 +34,7 @@ def _validate_name(value: str, limit: int, label: str) -> str:
 
 
 def _validate_edge(edge: Edge) -> Edge:
+    """校验一条边的起点、关系类型和终点。"""
     return Edge(
         _validate_name(edge.source, MAX_ENTITY_LENGTH, "起点"),
         _validate_name(edge.relation, MAX_RELATION_LENGTH, "关系类型"),
@@ -73,6 +75,7 @@ class GraphStore:
     def __init__(
         self, open_cursor: Callable[[], AbstractContextManager[MySQLCursorAbstract]], workspace: Path
     ) -> None:
+        """绑定工作区和数据库游标工厂，并初始化图谱表。"""
         self._cursor = open_cursor
         self._workspace_key = sha256(os.path.normcase(str(workspace.resolve())).encode("utf-8")).digest()
         with self._cursor() as cursor:

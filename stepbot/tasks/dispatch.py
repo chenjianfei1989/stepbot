@@ -11,6 +11,7 @@ URL_SETTING = "STEPBOT_RABBITMQ_URL"
 
 
 def load_task_dispatch(store: TaskStore) -> Callable[[str], ClaimedTask | None] | None:
+    """根据运行配置选用 MySQL 直接领取或 RabbitMQ 派发。"""
     settings = read_settings({BACKEND_SETTING: "mysql", URL_SETTING: ""})
     backend = settings[BACKEND_SETTING].strip().lower()
     if backend == "mysql":

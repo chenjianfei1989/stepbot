@@ -20,6 +20,7 @@ from stepbot.tasks.worker import TaskQueue
 
 class WorkerModeTests(unittest.TestCase):
     def test_worker_runs_recurring_and_background_tasks_and_drains_on_signal(self):
+        """验证工作进程会运行定时任务和后台任务，并在收到退出信号后完成收尾。"""
         events = []
         in_model = Event()
         release = Event()
@@ -36,6 +37,7 @@ class WorkerModeTests(unittest.TestCase):
 
         class Model:
             def stream_reply(self, *_args, **_kwargs):
+                """为工作进程提供固定的模型回复。"""
                 in_model.set()
                 if release.wait(5):
                     yield "完整回复"
@@ -45,11 +47,13 @@ class WorkerModeTests(unittest.TestCase):
         original_stop = tasks.request_stop
 
         def stop():
+            """触发测试中的工作进程停止流程。"""
             original_stop()
             release.set()
 
         @contextmanager
         def service():
+            """为测试构造工作进程使用的服务。"""
             events.append("started")
             try:
                 yield
@@ -57,6 +61,7 @@ class WorkerModeTests(unittest.TestCase):
                 events.append("stopped")
 
         def wait_for_work(_interval):
+            """模拟工作进程等待任务，供测试控制退出时机。"""
             try:
                 self.assertTrue(in_model.wait(5))
                 self.assertTrue(reminder_ran.wait(5))

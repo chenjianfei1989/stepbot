@@ -13,12 +13,14 @@ class TurnControl:
     """在线程之间传递中止信号，并用同一把锁协调中止和保存。"""
 
     def __init__(self) -> None:
+        """初始化本轮中止信号和协调保存用的锁。"""
         self._cancelled = Event()
         self._lock = Lock()
         self._saving = False
 
     @property
     def cancelled(self) -> bool:
+        """判断本轮是否已收到中止信号。"""
         return self._cancelled.is_set()
 
     def cancel(self) -> bool:
@@ -50,15 +52,18 @@ class ToolApproval:
     """保存工具操作预览，让后台线程等待用户的确认结果。"""
 
     def __init__(self, proposal: ToolProposal) -> None:
+        """保存工具预览，初始化等待用户决定所需的信号。"""
         self.proposal = proposal
         self._ready = Event()
         self._approved = False
 
     def respond(self, approved: bool) -> None:
+        """保存用户的审批决定并唤醒等待工具的线程。"""
         self._approved = approved
         self._ready.set()
 
     def wait(self, control: TurnControl) -> bool:
+        """等待审批结果，期间定期检查本轮是否已中止。"""
         while not self._ready.wait(0.1):
             control.check()
         control.check()

@@ -18,12 +18,14 @@ class ToolActivity:
     warnings: tuple[str, ...] = ()
 
     def __str__(self) -> str:
+        """生成终端可安全显示的工具提示，必要时附上外部内容提醒。"""
         summary = terminal_text(self._summary())
         if self.warnings:
             return f"外部内容含可疑指令（{'、'.join(self.warnings)}）。\n{summary}"
         return summary
 
     def _summary(self) -> str:
+        """按工具及其结果类型选择适合终端的摘要。"""
         if "progress" in self.outcome:
             return self.outcome["progress"]
         if "error" in self.outcome:

@@ -63,6 +63,7 @@ class ChatApp(App[None]):
     ]
 
     def __init__(self, conversation: Conversation, profile: str) -> None:
+        """保存会话和模型配置，并初始化忙碌状态与审批状态。"""
         super().__init__()
         self._conversation = conversation
         self._profile = profile
@@ -71,6 +72,7 @@ class ChatApp(App[None]):
         self._tool_approval: ToolApproval | None = None
 
     def compose(self) -> ComposeResult:
+        """布置会话标识、聊天历史、工具状态、输入框和操作按钮。"""
         yield Static(self._session_label(), id="session", markup=False)
         with VerticalScroll(id="history", can_focus=True):
             for message in self._conversation.history:
@@ -96,6 +98,7 @@ class ChatApp(App[None]):
             yield Button("退出 Ctrl+Q", id="quit")
 
     def on_mount(self) -> None:
+        """界面挂载后初始化工具表，并把输入焦点交给编辑框。"""
         self.query_one("#approval-controls", Horizontal).display = False
         self.query_one("#tool-activity", Static).display = False
         self._show_tool_status(self.size.width)
@@ -103,17 +106,21 @@ class ChatApp(App[None]):
         self.query_one("#composer", TextArea).focus()
 
     def on_resize(self, event: events.Resize) -> None:
+        """窗口尺寸变化后重新排版工具状态表。"""
         self._show_tool_status(event.size.width)
 
     def _show_tool_status(self, width: int) -> None:
+        """按窗口宽度计算工具表可用列数并更新组件。"""
         for status in self.query("#tool-status").results(Static):
             # 屏幕和状态组件各占两列留白。
             status.update(self._conversation.tool_status(width - 4))
 
     def _session_label(self) -> str:
+        """拼出顶部显示的模型配置名和会话 ID。"""
         return f"StepBot  ·  模型配置 {self._profile}  ·  会话 ID {self._conversation.session_id}"
 
     def _set_activity(self, text: str, *, busy: bool = False) -> None:
+        """更新提示文字，并根据忙碌状态调整按钮是否可用。"""
         self._busy = busy
         self.query_one("#activity", Static).update(text)
         for button_id in ("send", "new", "quit"):
@@ -122,9 +129,11 @@ class ChatApp(App[None]):
 
     @on(Button.Pressed, "#send")
     async def send_button(self) -> None:
+        """将发送按钮的点击交给统一的提交入口。"""
         await self.action_send()
 
     async def action_send(self) -> None:
+        """读取输入，分流本地命令和历史命令，或启动一轮模型回复。"""
         if self._busy:
             return
         editor = self.query_one("#composer", TextArea)
@@ -171,14 +180,17 @@ class ChatApp(App[None]):
         parts: list[str] = []
 
         def show_chunk(part: str) -> None:
+            """收集流式片段，再用目前收到的全文刷新界面。"""
             parts.append(part)
             # 后台线程接收文本片段，界面线程负责更新显示。
             self.call_from_thread(self._show_chunk, turn, response, "StepBot：" + "".join(parts))
 
         def show_tool(activity: ToolActivity) -> None:
+            """把后台产生的工具活动交给界面线程显示。"""
             self.call_from_thread(self._show_tool, turn, activity)
 
         def confirm_tool(proposal: ToolProposal) -> bool:
+            """在界面线程展示审批预览，等待用户确认、拒绝或中止。"""
             approval = ToolApproval(proposal)
             self.call_from_thread(self._show_tool_approval, turn, approval)
             return approval.wait(turn)
@@ -196,10 +208,12 @@ class ChatApp(App[None]):
             self.call_from_thread(self._finish_turn, turn, "回复已保存")
 
     def _show_chunk(self, turn: TurnControl, response: Static, text: str) -> None:
+        """仅在回复仍属于当前轮次时更新其文本。"""
         if self._active_turn is turn:
             response.update(text)
 
     async def _show_tool(self, turn: TurnControl, activity: ToolActivity) -> None:
+        """显示当前轮次的工具活动，并把并行委派详情放进聊天历史。"""
         if self._active_turn is not turn:
             return
         summary = str(activity)
@@ -234,12 +248,14 @@ class ChatApp(App[None]):
             self._set_activity(result)
 
     def _finish_turn(self, turn: TurnControl, status: str) -> None:
+        """结束当前轮次，关闭待确认操作并更新状态提示。"""
         if self._active_turn is turn:
             self._answer_tool_approval(False)
             self._active_turn = None
             self._set_activity(status)
 
     async def _show_tool_approval(self, turn: TurnControl, approval: ToolApproval) -> None:
+        """保存当前审批请求，在聊天区挂载预览并显示确认按钮。"""
         if self._active_turn is not turn:
             return
         self._tool_approval = approval
@@ -253,6 +269,7 @@ class ChatApp(App[None]):
             self.query_one("#approval-controls", Horizontal).display = True
 
     def _answer_tool_approval(self, approved: bool) -> None:
+        """向等待线程返回审批决定，再隐藏确认控件。"""
         if self._tool_approval is not None:
             self._tool_approval.respond(approved)
             self._tool_approval = None
@@ -260,17 +277,21 @@ class ChatApp(App[None]):
 
     @on(Button.Pressed, "#approve-tool")
     def approve_tool(self) -> None:
+        """接受当前待确认的工具操作。"""
         self._answer_tool_approval(True)
 
     @on(Button.Pressed, "#reject-tool")
     def reject_tool(self) -> None:
+        """拒绝当前待确认的工具操作。"""
         self._answer_tool_approval(False)
 
     @on(Button.Pressed, "#stop")
     def stop_button(self) -> None:
+        """把停止按钮的点击交给统一的中止入口。"""
         self.action_stop()
 
     def action_stop(self) -> None:
+        """请求中止当前问答，或提示已经进入保存阶段。"""
         turn = self._active_turn
         if turn is None:
             return
@@ -282,6 +303,7 @@ class ChatApp(App[None]):
 
     @on(Button.Pressed, "#new")
     def start_new_session(self) -> None:
+        """界面空闲时在后台创建新会话。"""
         if not self._busy:
             self._set_activity("正在创建新会话…", busy=True)
             self._create_session()
@@ -297,6 +319,7 @@ class ChatApp(App[None]):
             self.call_from_thread(self._reset_view)
 
     async def _reset_view(self) -> None:
+        """清除旧会话的界面内容并显示新会话标识。"""
         history = self.query_one("#history", VerticalScroll)
         await history.remove_children()
         history.anchor()
@@ -309,8 +332,10 @@ class ChatApp(App[None]):
 
     @on(Button.Pressed, "#quit")
     def quit_button(self) -> None:
+        """将退出按钮的点击交给统一的退出入口。"""
         self.action_close_chat()
 
     def action_close_chat(self) -> None:
+        """在界面空闲时退出终端应用。"""
         if not self._busy:
             self.exit()

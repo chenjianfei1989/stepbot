@@ -22,6 +22,7 @@ _STATUS = {
 
 
 def parse_tasks_command(command: str) -> list[str] | None:
+    """拆分任务命令、编号和正文，保留正文里的内部空格。"""
     parts = command.split(maxsplit=2)
     if not parts or parts[0] != "/tasks":
         return None
@@ -31,6 +32,7 @@ def parse_tasks_command(command: str) -> list[str] | None:
 
 
 def manage_tasks(queue: TaskQueue, args: list[str]) -> str:
+    """执行后台任务的提交、查询、追加或取消，并生成终端反馈。"""
     if not args:
         return _USAGE
     action, *arguments = args
@@ -62,6 +64,7 @@ def manage_tasks(queue: TaskQueue, args: list[str]) -> str:
 
 
 def _parse_id(value: str) -> int:
+    """解析带 T 前缀的任务编号，并检查是否在数据库整数范围内。"""
     match = re.fullmatch(r"T([1-9][0-9]{0,19})", value)
     if match is not None:
         identifier = int(match[1])
@@ -71,6 +74,7 @@ def _parse_id(value: str) -> int:
 
 
 def _describe(task: Task, prompt: str) -> str:
+    """把任务编号、状态、进度和正文格式化成终端文字。"""
     status, progress = _STATUS[task.state]
     if task.state == "running" and task.receiving:
         progress = "正在接收模型回复"

@@ -14,6 +14,7 @@ MEMORY_PAGE_SIZE = 20
 
 
 def _validate_preference(preference: str) -> str:
+    """清理偏好文字，并检查内容是否为空或超长。"""
     preference = preference.strip()
     if not preference:
         raise SessionError("长期记忆内容不能为空。")
@@ -26,6 +27,7 @@ class MemoryStore:
     """把显式保存的偏好与会话问答分开存储。"""
 
     def __init__(self, open_cursor: Callable[[], AbstractContextManager[MySQLCursorAbstract]]) -> None:
+        """保存数据库游标工厂，并创建长期记忆表。"""
         self._cursor = open_cursor
         with self._cursor() as cursor:
             cursor.execute(

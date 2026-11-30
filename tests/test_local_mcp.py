@@ -15,6 +15,7 @@ _TOOL_NAME = "mcp_local_word_count"
 
 class LocalMCPTests(unittest.TestCase):
     def test_disabled_mcp_does_not_start_discovery(self) -> None:
+        """验证禁用本地 MCP 时不会启动工具发现。"""
         with (
             patch("stepbot.tools.setup.read_settings", return_value=TOOL_DEFAULTS),
             patch("stepbot.mcp.local.discover_local_tools") as discover,
@@ -25,6 +26,7 @@ class LocalMCPTests(unittest.TestCase):
 
     @unittest.skipUnless(find_spec("mcp"), "需要可选 MCP 依赖")
     def test_discovers_and_calls_real_server_then_sends_result_to_model(self) -> None:
+        """启动自带的 MCP 测试服务，验证发现、执行和结果回传。"""
         settings = TOOL_DEFAULTS | {LOCAL_MCP_SETTING: "ask"}
         with patch("stepbot.tools.setup.read_settings", return_value=settings):
             registry = ToolRegistry.from_env()
@@ -43,6 +45,7 @@ class LocalMCPTests(unittest.TestCase):
         requests = []
 
         def reply(messages, **options):
+            """模拟模型首次提出 MCP 调用，再根据接到的结果回答。"""
             requests.append(list(messages))
             if len(requests) == 1:
                 yield call

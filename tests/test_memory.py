@@ -17,6 +17,7 @@ from stepbot.tools import ToolRegistry
 
 class MemoryTests(unittest.TestCase):
     def setUp(self) -> None:
+        """创建隔离的 SQLite 测试数据库，模拟长期记忆存储。"""
         temporary = self.enterContext(TemporaryDirectory())
         self.database = Path(temporary) / "memories.sqlite"
 
@@ -27,6 +28,7 @@ class MemoryTests(unittest.TestCase):
             with closing(connection.cursor()) as cursor:
                 class Cursor:
                     def execute(self, sql, parameters=()):
+                        """将记忆存储的建表和占位参数语法转换成 SQLite 格式。"""
                         if sql.lstrip().startswith("CREATE TABLE IF NOT EXISTS stepbot_memories"):
                             sql = (
                                 "CREATE TABLE IF NOT EXISTS stepbot_memories "
@@ -37,17 +39,21 @@ class MemoryTests(unittest.TestCase):
 
                     @property
                     def rowcount(self):
+                        """返回上次记忆写入或更新的受影响行数。"""
                         return cursor.rowcount
 
                     def fetchone(self):
+                        """读取记忆查询的一条记录。"""
                         return cursor.fetchone()
 
                     def __iter__(self):
+                        """遍历记忆查询的全部结果。"""
                         return iter(cursor)
 
                 yield Cursor()
 
     def test_remember_command_is_explicit(self) -> None:
+        """验证只有显式的记忆命令才会保存输入。"""
         self.assertIsNone(parse_memory_command("记住我喜欢简短回答"))
         self.assertIsNone(parse_memory_command("/remembered 简短回答"))
         self.assertIsNone(parse_memory_command("/memory-old"))
@@ -56,6 +62,7 @@ class MemoryTests(unittest.TestCase):
         self.assertEqual(parse_memory_command("/memory search 中文 回答"), ("/memory", "search 中文 回答"))
 
     def test_keeps_recent_preferences_and_validates_input(self) -> None:
+        """验证偏好校验和最近记录的读取顺序。"""
         store = MemoryStore(self.open_cursor)
         for preference in ("  ", "字" * (MAX_MEMORY_LENGTH + 1)):
             with self.assertRaises(SessionError):
@@ -69,20 +76,24 @@ class MemoryTests(unittest.TestCase):
         self.assertEqual(reopened.recent_preferences(), expected)
 
     def test_new_conversation_and_restart_use_saved_preferences(self) -> None:
+        """验证新建会话和重新构造对话后仍会发送已保存的偏好。"""
         requests = []
         saved = []
         session_ids = iter(("original", "new", "restarted", "after-delete"))
 
         class Model:
             def stream_reply(self, messages, **options):
+                """保存测试模型接到的消息并发出模拟回复。"""
                 requests.append(list(messages))
                 yield "了解。"
 
         class Sessions:
             def create(self):
+                """返回用于长期记忆练习的固定会话 ID。"""
                 return next(session_ids)
 
             def append_turn(self, *args):
+                """提供测试会话的写入替身，让检查集中在模型收到的偏好。"""
                 saved.append(args)
 
         conversation = Conversation(Model(), Sessions(), None, ToolRegistry(), memories=MemoryStore(self.open_cursor))
@@ -108,6 +119,7 @@ class MemoryTests(unittest.TestCase):
         self.assertEqual([entry[0] for entry in saved], ["original", "new", "restarted", "after-delete"])
 
     def test_memory_management_uses_ids_and_literal_search(self) -> None:
+        """验证按编号更新和删除，以及把搜索词当作字面文本。"""
         store = MemoryStore(self.open_cursor)
         self.assertIn("无记录", manage_memories(store, ""))
         store.save("中文回答含有 %_ 示例")
@@ -125,6 +137,7 @@ class MemoryTests(unittest.TestCase):
         self.assertEqual([entry[0] for entry in store.list_entries(1)], [2])
 
     def test_memory_commands_validate_before_modifying_records(self) -> None:
+        """验证无效命令在进入存储修改前就会被拦下。"""
         store = MemoryStore(self.open_cursor)
         store.save("保留这条记录")
         for command in (
@@ -136,6 +149,7 @@ class MemoryTests(unittest.TestCase):
         self.assertEqual(store.list_entries(1), [(1, "保留这条记录")])
 
     def test_memory_list_can_reach_older_records(self) -> None:
+        """验证分页后可以访问较早保存的记忆。"""
         store = MemoryStore(self.open_cursor)
         for index in range(1, MEMORY_PAGE_SIZE + 2):
             store.save(f"通用偏好 {index}")

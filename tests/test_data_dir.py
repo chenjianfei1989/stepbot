@@ -11,6 +11,7 @@ from tempfile import TemporaryDirectory
 
 class DataDirectoryTests(unittest.TestCase):
     def test_config_and_logs_are_shared_across_processes(self) -> None:
+        """验证两个进程能从同一外部目录读到配置、诊断日志和扩展日志。"""
         project = Path(__file__).resolve().parents[1]
         with TemporaryDirectory() as directory:
             data_dir = Path(directory) / "persistent"

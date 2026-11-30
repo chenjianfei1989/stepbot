@@ -88,6 +88,7 @@ def log_task_change(event: str, task_id: int) -> None:
 
 
 def _write(fields: dict[str, str | int]) -> None:
+    """给结构化事件附上 UTC 时间，并以单行 JSON 追加到日志。"""
     entry = {"timestamp": datetime.now(timezone.utc).isoformat(), **fields}
     data = (json.dumps(entry, ensure_ascii=True) + "\n").encode("utf-8")
     try:

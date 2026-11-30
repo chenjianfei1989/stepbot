@@ -18,6 +18,7 @@ from stepbot.tasks.worker import TaskQueue
 
 class DispatchConfigurationTests(unittest.TestCase):
     def test_mysql_is_default_and_unknown_backend_is_rejected(self):
+        """验证 MySQL 为默认派发方式，并拒绝未知后端名称。"""
         with patch("stepbot.tasks.dispatch.read_settings", side_effect=lambda defaults: defaults):
             self.assertIsNone(load_task_dispatch(Mock()))
         with patch("stepbot.tasks.dispatch.read_settings", return_value={"STEPBOT_TASK_BACKEND": "other"}):
@@ -28,6 +29,7 @@ class DispatchConfigurationTests(unittest.TestCase):
 @unittest.skipUnless(find_spec("pika"), "此组测试需要 uv run --extra rabbitmq")
 class RabbitDispatchTests(unittest.TestCase):
     def setUp(self):
+        """建立模拟 RabbitMQ 通道和一条待派发的测试票据。"""
         from stepbot.tasks import rabbitmq
 
         self.rabbitmq = rabbitmq
@@ -39,6 +41,7 @@ class RabbitDispatchTests(unittest.TestCase):
         self.channel = self.connect.return_value.__enter__.return_value.channel.return_value
 
     def test_published_ticket_is_consumed_before_the_store_can_claim(self):
+        """验证消息经过发布确认和消费后，才向存储层申请领取。"""
         self.store.claim.return_value = ClaimedTask(31, 5, "只保存在数据库的问题")
         self.channel.basic_get.side_effect = [
             (None, None, None),
@@ -56,6 +59,7 @@ class RabbitDispatchTests(unittest.TestCase):
         self.channel.basic_ack.assert_called_once_with(delivery_tag=1)
 
     def test_broker_outage_does_not_claim_and_failed_ack_keeps_valid_lease(self):
+        """验证连接失败时不领取任务，确认失败时仍保留已经取得的租约。"""
         error = self.rabbitmq.pika.exceptions.AMQPConnectionError
         self.connect.side_effect = error
         with self.assertRaisesRegex(SessionError, "RabbitMQ 暂时无法派发"):
@@ -69,6 +73,7 @@ class RabbitDispatchTests(unittest.TestCase):
         self.assertEqual(self.dispatch.claim("default"), self.store.claim.return_value)
 
     def test_bad_ticket_is_acknowledged_without_claiming(self):
+        """验证格式错误的票据可以确认丢弃，且不会触发数据库领取。"""
         self.channel.basic_get.return_value = Mock(delivery_tag=2), None, b'{"id":true,"revision":4}'
         self.assertIsNone(self.dispatch.claim("default"))
         self.store.claim.assert_not_called()
@@ -79,10 +84,12 @@ class RabbitDispatchTests(unittest.TestCase):
 @unittest.skipUnless(find_spec("pika"), "此组测试需要 uv run --extra rabbitmq")
 class RabbitIntegrationTests(unittest.TestCase):
     def test_same_task_runs_through_mysql_and_rabbitmq(self):
+        """用同一问题实测 MySQL 和 RabbitMQ 两种派发方式的结果。"""
         import pika
 
         class Model:
             def stream_reply(self, messages, *, check_cancelled):
+                """根据任务正文返回可比较的固定回复，并接收取消检查。"""
                 check_cancelled()
                 yield "验证回复：" + messages[0]["content"]
 

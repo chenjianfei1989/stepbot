@@ -14,6 +14,7 @@ from stepbot.tools.weather import GEOCODING_URL, MAX_RESPONSE_BYTES, REQUEST_TIM
 
 
 def _weather_call(**arguments: str) -> ToolCall:
+    """构造用于测试的天气查询调用。"""
     return {
         "id": "weather-test",
         "type": "function",
@@ -22,11 +23,13 @@ def _weather_call(**arguments: str) -> ToolCall:
 
 
 def _reply(payload: dict) -> io.BytesIO:
+    """构造天气接口测试所需的响应。"""
     return io.BytesIO(json.dumps(payload).encode("utf-8"))
 
 
 class WeatherTests(unittest.TestCase):
     def test_localized_city_and_metric_weather(self) -> None:
+        """验证本地化城市名称与公制天气数据的处理。"""
         location = {
             "results": [{
                 "name": "北京", "admin1": "北京市", "country": "中国",
@@ -60,6 +63,7 @@ class WeatherTests(unittest.TestCase):
         self.assertTrue(all(entry.kwargs["timeout"] == REQUEST_TIMEOUT_SECONDS for entry in request.call_args_list))
 
     def test_bad_arguments_and_missing_location(self) -> None:
+        """验证无效参数和找不到地点时的错误提示。"""
         registry = ToolRegistry(GET_WEATHER)
         with patch("stepbot.tools.weather.urlopen", return_value=_reply({})) as request:
             for arguments in ({"city": ""}, {"city": "巴黎", "country_code": "France"}):
@@ -69,6 +73,7 @@ class WeatherTests(unittest.TestCase):
             request.assert_called_once()
 
     def test_network_and_invalid_payload_errors(self) -> None:
+        """验证网络异常和无效接口响应的处理。"""
         registry = ToolRegistry(GET_WEATHER)
         for failure, message in (
             (TimeoutError(), "超时"), (URLError("test-only"), "无法连接"),
@@ -79,6 +84,7 @@ class WeatherTests(unittest.TestCase):
                 self.assertIn(message, registry.run(_weather_call(city="上海"))["error"])
 
     def test_config_controls_visibility_and_requires_approval(self) -> None:
+        """验证配置控制天气工具是否可见及是否需要审批。"""
         with patch("stepbot.tools.weather.urlopen") as request:
             for permission, state in (("deny", "已停用"), ("ask", "执行前确认"), ("allow", "已启用")):
                 with self.subTest(permission=permission), patch(

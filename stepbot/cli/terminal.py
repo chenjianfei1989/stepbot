@@ -19,12 +19,14 @@ def _show_reply(conversation: Conversation, message: str) -> None:
     updates: Queue[str | ToolActivity | ToolApproval | Exception | None] = Queue()
 
     def confirm_tool(proposal: ToolProposal) -> bool:
+        """把工具预览交给终端主线程，等待用户作出决定。"""
         approval = ToolApproval(proposal)
         # 将确认请求交给主线程显示，后台线程等待用户选择。
         updates.put(approval)
         return approval.wait(control)
 
     def receive_reply() -> None:
+        """在后台生成一轮回复，将结果、错误或结束信号放进队列。"""
         try:
             conversation.answer(
                 message, updates.put, control=control, on_tool=updates.put, approve_tool=confirm_tool

@@ -21,6 +21,7 @@ from stepbot.tools import ToolRegistry, workspace
 
 class ExtensionServiceTests(unittest.TestCase):
     def test_heartbeat_runs_while_terminal_is_open_and_stops_on_exit(self) -> None:
+        """验证普通终端运行期间产生心跳，退出后线程会结束。"""
         source = Path(__file__).resolve().parents[1] / "extensions" / "heartbeat.py"
         project = Path(self.enterContext(TemporaryDirectory()))
         (project / "extensions").mkdir()
@@ -30,6 +31,7 @@ class ExtensionServiceTests(unittest.TestCase):
         recurring_store.earliest.return_value = None
 
         def exit_after_heartbeat(prompt):
+            """等待扩展写出一次心跳，再模拟用户输入退出命令。"""
             deadline = monotonic() + 8
             while monotonic() < deadline:
                 if '"event": "heartbeat"' in log.read_text(encoding="utf-8"):
@@ -63,10 +65,12 @@ class ExtensionServiceTests(unittest.TestCase):
         self.assertNotIn("heartbeat", captured.getvalue())
 
     def test_interactive_exit_requests_both_stops_before_joining(self) -> None:
+        """验证普通终端先发出两类停止通知，再等待后台线程与扩展退出。"""
         events = []
 
         @contextmanager
         def running(name):
+            """用上下文管理器记录后台服务的回收顺序。"""
             try:
                 yield
             finally:
@@ -93,10 +97,12 @@ class ExtensionServiceTests(unittest.TestCase):
         self.assertEqual(events, ["stop tasks", "stop recurring", "join tasks", "join recurring", "join extension"])
 
     def test_lifecycle_unwinds_on_interrupt_and_partial_start_failure(self) -> None:
+        """验证中断和启动部分失败都会按逆序回收已启动服务。"""
         calls = []
 
         @contextmanager
         def service(name):
+            """为测试记录某个扩展服务的启动和停止。"""
             calls.append(f"start {name}")
             try:
                 yield
@@ -104,6 +110,7 @@ class ExtensionServiceTests(unittest.TestCase):
                 calls.append(f"stop {name}")
 
         def failing():
+            """模拟扩展服务在启动阶段报出错误。"""
             raise OSError("启动失败")
 
         with self.assertRaises(KeyboardInterrupt):

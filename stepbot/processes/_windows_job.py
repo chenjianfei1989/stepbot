@@ -38,6 +38,7 @@ class WindowsJob:
     """关闭作业句柄时，系统回收作业里的所有进程。"""
 
     def __init__(self) -> None:
+        """创建 Windows 作业对象，并设置关闭句柄时回收其中的进程。"""
         self._kernel = ctypes.WinDLL("kernel32", use_last_error=True)
         create = self._kernel.CreateJobObjectW
         create.argtypes = (ctypes.c_void_p, wintypes.LPCWSTR)
@@ -78,6 +79,7 @@ class WindowsJob:
             self._kernel.CloseHandle(handle)
 
     def close(self) -> None:
+        """释放作业句柄，使系统回收由该作业管理的进程。"""
         if self._handle:
             self._kernel.CloseHandle(self._handle)
             self._handle = None

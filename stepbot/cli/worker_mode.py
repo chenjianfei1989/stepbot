@@ -20,6 +20,7 @@ def _stop_on_signal() -> Iterator[Callable[[], bool]]:
     stopping = False
 
     def request_stop(_signum: int, _frame: object) -> None:
+        """记录退出信号，留给主循环停止并回收后台服务。"""
         nonlocal stopping
         # 信号处理器只设置标志，关闭服务和等待线程由主循环处理。
         stopping = True

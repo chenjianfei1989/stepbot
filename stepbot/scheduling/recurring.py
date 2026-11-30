@@ -18,6 +18,7 @@ class RecurringScheduler:
     """负责重复提醒的创建、唤醒和后台执行。"""
 
     def __init__(self, store: RecurringStore) -> None:
+        """保存重复计划的存储对象，并创建线程停止与唤醒信号。"""
         self.store = store
         self._wake = Event()
         self._stop = Event()
@@ -40,6 +41,7 @@ class RecurringScheduler:
         self._wake.set()
 
     def add(self, kind: RecurrenceKind, expression: str, message: str) -> RecurringReminder:
+        """校验重复计划并算出首次触发时间，写库后唤醒线程。"""
         if not message.strip():
             raise SessionError("请输入重复提醒的内容。")
         if kind == "interval" and not 1 <= int(expression) <= MAX_DELAY_SECONDS:
@@ -50,11 +52,13 @@ class RecurringScheduler:
         return reminder
 
     def cancel(self, identifier: int) -> None:
+        """将指定重复计划标记为取消，并唤醒调度线程。"""
         if not self.store.cancel(identifier):
             raise SessionError(f"重复计划 R{identifier} 不存在或已经取消。")
         self._wake.set()
 
     def _work(self) -> None:
+        """查找最早的未取消计划，到期后记录本次触发并推进到下一次。"""
         while True:
             self._wake.clear()
             if self._stop.is_set():

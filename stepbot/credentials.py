@@ -26,6 +26,7 @@ def is_credential_name(name: str) -> bool:
 
 
 def _credential_path(name: str) -> Path:
+    """校验凭据名称，并计算对应的本地密文文件路径。"""
     if not is_credential_name(name):
         raise CredentialError("未知的凭据名称。")
     return VAULT_DIR / f"{name}.dpapi"

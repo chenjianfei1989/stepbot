@@ -20,6 +20,7 @@ class SessionStore:
     """管理 MySQL 中的会话和问答轮次。"""
 
     def __init__(self) -> None:
+        """读取 MySQL 配置、检查连接条件，并初始化会话与问答表。"""
         try:
             settings = read_settings(DB_DEFAULTS)
             self._port = parse_db_port(settings["STEPBOT_DB_PORT"])

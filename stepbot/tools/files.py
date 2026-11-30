@@ -44,6 +44,7 @@ def _decode_utf8(data: bytes) -> str:
 
 
 def _read_utf8(target: Path) -> str:
+    """读取受大小限制的文件内容，并按 UTF-8 解码。"""
     return _decode_utf8(_read_text_bytes(target))
 
 

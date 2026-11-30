@@ -21,6 +21,7 @@ def run_batch(assignments: list["Assignment"], context: ToolContext) -> list[dic
     reserve_calls = context.reserve_calls
 
     def approve(proposal: ToolProposal) -> bool:
+        """按顺序请求工具审批，避免两个子任务同时打开确认界面。"""
         assert approve_tool is not None
         # 终端一次只显示一个确认框，多个专用 Agent 的确认请求需要排队。
         with approval_lock:
@@ -29,6 +30,7 @@ def run_batch(assignments: list["Assignment"], context: ToolContext) -> list[dic
             return approve_tool(proposal)
 
     def reserve(count: int) -> bool:
+        """在锁内为子任务预留共享的工具调用额度。"""
         assert reserve_calls is not None
         with budget_lock:
             return reserve_calls(count)

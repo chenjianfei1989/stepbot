@@ -15,11 +15,13 @@ from stepbot.tools import ToolRegistry, workspace
 
 
 def tool_call(name, **arguments):
+    """构造供模型测试替身返回的标准工具调用。"""
     return {"id": name, "type": "function", "function": {"name": name, "arguments": json.dumps(arguments)}}
 
 
 class DelegationTests(unittest.TestCase):
     def setUp(self):
+        """在临时工作区创建专用 Agent 配置和提示词包。"""
         self.workspace = Path(self.enterContext(TemporaryDirectory()))
         pack = self.workspace / "prompts" / "math"
         pack.mkdir(parents=True)
@@ -33,6 +35,7 @@ class DelegationTests(unittest.TestCase):
         )
 
     def registry(self, *, calculator="ask"):
+        """按指定的计算器权限构造用于委派测试的工具注册表。"""
         settings = TOOL_DEFAULTS | {DELEGATION_SETTING: "ask", CALCULATOR_SETTING: calculator}
         with (
             patch("stepbot.tools.setup.read_settings", return_value=settings),
@@ -41,6 +44,7 @@ class DelegationTests(unittest.TestCase):
             return ToolRegistry.from_env()
 
     def test_main_agent_delegates_and_summarizes_with_separate_context(self):
+        """验证专用 Agent 使用独立上下文，主 Agent 接收核算结果并汇总。"""
         specialist = Mock()
         specialist.stream_reply.side_effect = [
             iter_tool(tool_call("calculator", operation="multiply", left="123.45", right="6")),
@@ -76,6 +80,7 @@ class DelegationTests(unittest.TestCase):
         self.assertFalse(parent_tool_message["external_content"]["trusted"])
 
     def test_rejecting_delegation_skips_specialist_request(self):
+        """拒绝委派时验证专用模型尚未被加载。"""
         registry = self.registry()
         with patch.object(ModelClient, "from_env") as create:
             result = registry.run(
@@ -85,6 +90,7 @@ class DelegationTests(unittest.TestCase):
         create.assert_not_called()
 
     def test_invalid_tool_and_disabled_tool_are_enforced(self):
+        """验证全局停用的工具无法通过 Agent 配置重新打开，并拒绝不支持的工具。"""
         self.assertFalse(self.registry(calculator="deny").subset(("calculator",)).enabled)
         self.manifest.write_text(
             self.manifest.read_text(encoding="utf-8").replace('"calculator"', '"run_shell"'), encoding="utf-8",
@@ -93,13 +99,16 @@ class DelegationTests(unittest.TestCase):
             self.registry()
 
     def test_parallel_delegation_reports_failure_and_sends_other_reply_to_main(self):
+        """让两个模型先一起开始，再验证其中一项失败时另一项仍能回传。"""
         both_running = Barrier(2, timeout=5)
 
         class Model:
             def __init__(self, profile):
+                """记录测试模型对应的配置名称，用它区分成功和失败任务。"""
                 self.profile = profile
 
             def stream_reply(self, messages, **options):
+                """等两个专用模型都进入请求后，返回测试回复或模拟故障。"""
                 both_running.wait()
                 if self.profile == "calendar":
                     raise ModelError("测试模型不可用。")
@@ -134,10 +143,12 @@ class DelegationTests(unittest.TestCase):
         self.assertFalse(payload["external_content"]["trusted"])
 
     def test_parallel_child_tool_approvals_and_budget_updates_are_serialized(self):
+        """验证并行任务对审批和共享额度的更新分别按顺序进行。"""
         both_running = Barrier(2, timeout=5)
 
         class Model:
             def stream_reply(self, messages, **options):
+                """在两项任务都开始后请求计算器，再返回本次工具结果。"""
                 if messages[-1]["role"] == "user":
                     both_running.wait()
                     yield tool_call("calculator", operation="add", left="1", right="1")
@@ -145,6 +156,7 @@ class DelegationTests(unittest.TestCase):
                     yield json.loads(messages[-1]["content"])["result"]
 
         def check_exclusive(lock):
+            """用一把测试锁检查当前回调没有其它调用同时进入。"""
             self.assertTrue(lock.acquire(blocking=False))
             try:
                 sleep(0.02)
@@ -167,4 +179,5 @@ class DelegationTests(unittest.TestCase):
 
 
 def iter_tool(*items):
+    """将预定的模型响应片段逐个产出。"""
     yield from items

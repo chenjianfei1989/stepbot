@@ -119,6 +119,7 @@ def _event_data(
 
 
 def _tool_call(call_id: str, name: str, arguments: str) -> ToolCall:
+    """检查工具名与参数类型，构造模型返回的统一工具调用结构。"""
     if not isinstance(call_id, str) or not call_id or not isinstance(name, str) or not name:
         raise ModelError("模型服务返回了不完整的工具调用。")
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", name):
@@ -187,6 +188,7 @@ class ModelClient:
     """构造模型请求，解析模型返回的文本与工具调用。"""
 
     def __init__(self, base_url: str, model: str, api_key: str) -> None:
+        """保存模型标识、接口地址和发起请求所需的密钥。"""
         self._url = f"{base_url.rstrip('/')}/chat/completions"
         self._model = model
         self._api_key = api_key
@@ -235,6 +237,7 @@ class ModelClient:
         tools: list[dict[str, object]] | None,
         allow_tools: bool,
     ) -> Generator[str | ToolCall, None, None]:
+        """发送对话请求，逐段解析文本与工具调用，并统一报告接口错误。"""
         body = {"model": self._model, "messages": messages, "stream": True}
         if tools:
             body["tools"] = tools

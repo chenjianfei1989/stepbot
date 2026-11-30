@@ -19,6 +19,7 @@ READER = "stepbot.tools.web_reader"
 
 
 def _web_call(url: str = URL) -> ToolCall:
+    """构造用于测试的网页读取调用。"""
     return {
         "id": "web-test",
         "type": "function",
@@ -28,6 +29,7 @@ def _web_call(url: str = URL) -> ToolCall:
 
 class _Response(io.BytesIO):
     def __init__(self, body: bytes = b"", *, status: int = 200, **headers: str) -> None:
+        """保存模拟 HTTP 响应的内容和头部。"""
         super().__init__(body)
         self.status = status
         self.headers = HTTPMessage()
@@ -35,14 +37,17 @@ class _Response(io.BytesIO):
             self.headers[key.replace("_", "-")] = value
 
     def getheader(self, name: str, default: str | None = None) -> str | None:
+        """按名称返回模拟响应头。"""
         return self.headers.get(name, default)
 
 
 class WebReaderTests(unittest.TestCase):
     def setUp(self) -> None:
+        """准备网页读取测试所需的工具配置。"""
         self.registry = ToolRegistry(READ_WEB_PAGE)
 
     def test_html_redirect_returns_final_url_and_visible_text(self) -> None:
+        """验证跟随 HTML 重定向后返回最终地址和可见文本。"""
         html = "<title>示例</title><script>hidden</script><p>你好 &amp; 欢迎</p>"
         with (
             patch(f"{READER}._resolve", return_value=[(socket.AF_INET, PUBLIC_ADDRESS)]) as resolve,
@@ -65,6 +70,7 @@ class WebReaderTests(unittest.TestCase):
         self.assertTrue(self.registry.has_external_output(READ_WEB_PAGE.name))
 
     def test_body_and_character_limits(self) -> None:
+        """验证响应体和可见文本各自的长度上限。"""
         reply = _Response(b"x" * (MAX_BODY_BYTES + 32), Content_Type="text/plain")
         with (
             patch(f"{READER}._resolve"),
@@ -80,6 +86,7 @@ class WebReaderTests(unittest.TestCase):
         self.assertIn("正文已截断", str(ToolActivity(READ_WEB_PAGE.name, outcome)))
 
     def test_rejects_non_public_dns_answer_and_redirect(self) -> None:
+        """验证网页读取拒绝解析到非公网地址的初始地址和重定向。"""
         with (
             patch(f"{READER}.socket.getaddrinfo", return_value=[
                 (socket.AF_INET, socket.SOCK_STREAM, 0, "", PUBLIC_ADDRESS),
@@ -96,6 +103,7 @@ class WebReaderTests(unittest.TestCase):
             connect.assert_called_once()
 
     def test_https_download_does_not_follow_http_redirect(self) -> None:
+        """验证 HTTPS 下载拒绝跳转到 HTTP。"""
         with patch(f"{READER}._resolve") as resolve, patch(f"{READER}._PublicConnection") as connect:
             connect.return_value.getresponse.return_value = _Response(
                 status=302, Location="http://example.org/SKILL.md",
@@ -106,6 +114,7 @@ class WebReaderTests(unittest.TestCase):
             connect.assert_called_once()
 
     def test_timeout_and_unsupported_document(self) -> None:
+        """验证请求超时和不支持的文档类型的处理。"""
         with patch(f"{READER}._resolve", side_effect=TimeoutError):
             self.assertIn("超时", self.registry.run(_web_call())["error"])
         with patch(f"{READER}._resolve"), patch(f"{READER}._PublicConnection") as connect:
@@ -116,6 +125,7 @@ class WebReaderTests(unittest.TestCase):
                 read.assert_not_called()
 
     def test_permissions_are_checked_before_fetching(self) -> None:
+        """验证读取网页之前先检查工具权限。"""
         with patch(f"{READER}._fetch_page") as fetch:
             for permission, state in (("deny", "已停用"), ("ask", "执行前确认"), ("allow", "已启用")):
                 with self.subTest(permission=permission), patch(

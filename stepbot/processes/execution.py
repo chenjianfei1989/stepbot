@@ -94,6 +94,7 @@ def _read_output(
 
 
 def _has_exited(process: subprocess.Popen[bytes], windows: bool) -> bool:
+    """检查进程是否已退出，并在支持 waitid 的平台保留退出进程的 PID。"""
     if windows or not hasattr(os, "waitid"):
         return process.poll() is not None
     # 暂时保留退出进程的 PID，回收进程组后再调用 wait()。

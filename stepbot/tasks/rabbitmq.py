@@ -30,6 +30,7 @@ class RabbitTaskDispatch:
     """先从 RabbitMQ 收到票据，再尝试申请对应数据库记录的租约。"""
 
     def __init__(self, store: TaskStore, url: str) -> None:
+        """校验 RabbitMQ 地址，并设置建立连接及等待确认的时限。"""
         try:
             address = urlsplit(url)
             if address.scheme not in ("amqp", "amqps") or not address.hostname:
@@ -45,6 +46,7 @@ class RabbitTaskDispatch:
         self._store = store
 
     def claim(self, profile: str) -> ClaimedTask | None:
+        """派发或读取任务票据，以当前票据申请 MySQL 租约并确认消息。"""
         pending = self._store.pending(profile)
         if pending is None:
             return None

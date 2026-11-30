@@ -46,16 +46,19 @@ class LocalSkills:
     """使用启动目录下的 skills/<名称>/SKILL.md，一次激活一个技能。"""
 
     def __init__(self, workspace: Path) -> None:
+        """绑定技能根目录，并初始化当前激活技能与待确认安装。"""
         self._root = workspace.resolve() / "skills"
         self.active: Skill | None = None
         self.pending_install: SkillPreview | None = None
 
     def _skill_directory(self, name: str) -> Path:
+        """校验技能名称，并定位工作区内对应的技能目录。"""
         if len(name) > 64 or not _SKILL_NAME.fullmatch(name):
             raise SessionError("技能名称应为最多 64 个小写字母、数字和连字符。")
         return self._root / name
 
     def _skill_file(self, name: str) -> Path:
+        """定位技能正文，要求存在工作区内可读取的普通文件。"""
         path = self._skill_directory(name) / "SKILL.md"
         # 保持技能目录和文件在当前工作区的原始位置。
         if path.resolve() != path or not path.is_file():

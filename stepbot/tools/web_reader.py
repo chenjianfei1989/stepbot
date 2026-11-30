@@ -72,6 +72,7 @@ def _destination(url: str) -> _Destination:
 
 
 def _is_public(address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    """判断解析结果是否为允许建立连接的公网地址。"""
     if not address.is_global or address.is_multicast or address.is_reserved:
         return False
     if isinstance(address, ipaddress.IPv6Address):
@@ -83,6 +84,7 @@ def _is_public(address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
 
 
 def _remaining(deadline: float) -> float:
+    """计算请求剩余秒数，超过总时限时抛出超时错误。"""
     remaining = deadline - monotonic()
     if remaining <= 0:
         raise TimeoutError
@@ -98,6 +100,7 @@ def _resolve(
     answers = Queue(maxsize=1)
 
     def resolve() -> None:
+        """在后台解析目标域名，将结果或错误送回等待队列。"""
         try:
             result = socket.getaddrinfo(target.host, target.port, type=socket.SOCK_STREAM)
         except OSError as error:
@@ -138,6 +141,7 @@ class _PublicConnection(HTTPConnection):
     """连接已校验的地址，同时保留原域名的 Host 和 TLS 校验。"""
 
     def __init__(self, target: _Destination, addresses: list[tuple[int, tuple]], deadline: float) -> None:
+        """保存已校验的连接地址、TLS 选项和整个请求的截止时间。"""
         super().__init__(target.host, target.port, timeout=_remaining(deadline))
         self._secure = target.scheme == "https"
         self._addresses = addresses
@@ -145,6 +149,7 @@ class _PublicConnection(HTTPConnection):
         self._timer: Timer | None = None
 
     def connect(self) -> None:
+        """从校验后的地址建立连接，并在需要时验证原域名的 TLS 证书。"""
         for index, (family, address) in enumerate(self._addresses):
             stream = socket.socket(family, socket.SOCK_STREAM)
             try:
@@ -171,12 +176,14 @@ class _PublicConnection(HTTPConnection):
 
     @staticmethod
     def _interrupt(stream: socket.socket) -> None:
+        """在请求总时限到达时中断套接字读写。"""
         try:
             stream.shutdown(socket.SHUT_RDWR)
         except OSError:
             pass
 
     def finish(self) -> None:
+        """取消总时限计时器，并关闭网页连接。"""
         if self._timer is not None:
             self._timer.cancel()
         self.close()

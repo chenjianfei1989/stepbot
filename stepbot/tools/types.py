@@ -21,6 +21,7 @@ class ToolProposal:
     preview_text: str
 
     def preview(self) -> str:
+        """将操作名称和预览正文转成终端可安全显示的文字。"""
         return terminal_text(f"{self.action}\n{self.preview_text}")
 
 

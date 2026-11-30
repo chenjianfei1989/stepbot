@@ -33,6 +33,7 @@ def _read_document(path: str) -> tuple[str, str]:
 
 
 def _positive_number(text: str) -> int | None:
+    """把文档编号或页码解析成有效的正整数。"""
     if len(text) > 20 or not text.isascii() or not text.isdecimal():
         return None
     number = int(text)

@@ -24,6 +24,7 @@ class TaskQueue:
         self, store: TaskStore, model: ModelClient, profile: str,
         *, claim_task: Callable[[str], ClaimedTask | None] | None = None,
     ) -> None:
+        """保存任务依赖和领取方式，并创建工作线程的控制信号。"""
         self.store = store
         self._model = model
         self._profile = profile.lower()
@@ -50,6 +51,7 @@ class TaskQueue:
         self._wake.set()
 
     def submit(self, prompt: str) -> int:
+        """校验问题、持久化任务并唤醒工作线程，返回任务编号。"""
         if not prompt or len(prompt) > _MAX_PROMPT_CHARS:
             raise SessionError(f"请输入 1 到 {_MAX_PROMPT_CHARS} 个字符作为后台任务的问题。")
         identifier = self.store.add(self._profile, prompt)
@@ -58,6 +60,7 @@ class TaskQueue:
         return identifier
 
     def append(self, identifier: int, instruction: str) -> None:
+        """追加说明并让任务重新排队，处理已完成或超长的情况。"""
         if not instruction.strip():
             raise SessionError("请输入要追加的说明。")
         suffix = f"\n\n补充说明：{instruction.strip()}"
@@ -71,12 +74,14 @@ class TaskQueue:
         self._wake.set()
 
     def cancel(self, identifier: int) -> None:
+        """取消待办或运行中的任务，已取消的任务可以再次请求取消。"""
         if self.store.cancel(identifier):
             log_task_change("task_cancelled", identifier)
         elif self.store.get(identifier).state != "cancelled":
             raise SessionError(f"后台任务 T{identifier} 已结束，无法取消。")
 
     def _work(self) -> None:
+        """持续领取和执行任务，停止时释放尚未开始的领取结果。"""
         while True:
             self._wake.clear()
             if self._stop.is_set():
@@ -103,6 +108,7 @@ class TaskQueue:
             self._run_task(claimed)
 
     def _run_task(self, task: ClaimedTask) -> None:
+        """为任务建立诊断追踪，并在租约保护下执行和保存。"""
         with trace_run(task_id=task.id), log_operation("task_run") as operation:
             with self._keep_lease(task) as lease_lost:
                 operation.status = self._run_claimed_task(task, lease_lost)
@@ -114,6 +120,7 @@ class TaskQueue:
         lost = Event()
 
         def heartbeat() -> None:
+            """定期续租，发现租约失效时通知答复生成逻辑。"""
             while not stop.wait(_HEARTBEAT_SECONDS):
                 try:
                     if not self.store.renew_lease(task):
@@ -132,6 +139,7 @@ class TaskQueue:
             worker.join()
 
     def _run_claimed_task(self, task: ClaimedTask, lease_lost: Event) -> str:
+        """生成任务回复并尝试写回结果，返回供日志使用的执行状态。"""
         try:
             outcome = self._generate(task, lease_lost)
             state = "completed"
@@ -150,7 +158,9 @@ class TaskQueue:
         return "interrupted"
 
     def _generate(self, task: ClaimedTask, lease_lost: Event) -> str:
+        """接收后台模型流中的文字，合并成完整回复。"""
         def check_current() -> None:
+            """检查本次执行的租约是否已失效，失效时中止生成。"""
             if lease_lost.is_set():
                 raise _TaskSuperseded
 

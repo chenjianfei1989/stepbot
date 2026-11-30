@@ -25,6 +25,7 @@ class RecurringScheduleTests(unittest.TestCase):
             with closing(connection.cursor()) as cursor:
                 class Cursor:
                     def execute(self, sql, parameters=()):
+                        """将重复计划存储的 SQL 和时间参数适配成 SQLite 可执行的形式。"""
                         if sql.lstrip().startswith("CREATE TABLE"):
                             sql = (
                                 "CREATE TABLE IF NOT EXISTS stepbot_recurring_schedules ("
@@ -37,13 +38,16 @@ class RecurringScheduleTests(unittest.TestCase):
 
                     @property
                     def lastrowid(self):
+                        """返回测试数据库为新计划分配的编号。"""
                         return cursor.lastrowid
 
                     @property
                     def rowcount(self):
+                        """返回上一条更新修改的记录数。"""
                         return cursor.rowcount
 
                     def fetchone(self):
+                        """读取一条计划记录，并把存储的时间文本恢复成日期时间。"""
                         row = cursor.fetchone()
                         if row is None:
                             return None
@@ -56,6 +60,7 @@ class RecurringScheduleTests(unittest.TestCase):
                 yield Cursor()
 
     def test_recurring_plans_are_restored_and_missed_runs_are_coalesced(self) -> None:
+        """验证重启后仍能读取重复计划，并把停运期间错过的触发合并补记。"""
         workspace = Path(self.enterContext(TemporaryDirectory()))
         self.database = workspace / "test.sqlite"
         initial = datetime(2026, 1, 1, 1, 0, 4, tzinfo=timezone.utc)
@@ -89,6 +94,7 @@ class RecurringScheduleTests(unittest.TestCase):
                 self.assertTrue(store.get(1).cancelled)
 
     def test_cron_uses_five_fields_and_requires_a_future_match(self) -> None:
+        """验证 cron 只接受五个字段，并要求能算出未来的触发时间。"""
         now = datetime(2026, 11, 30, 0, 59, 59, tzinfo=timezone.utc)
         self.assertEqual(next_time("cron", "0 1 * * 1-5", now), now.replace(hour=1, minute=0, second=0))
         for invalid in ("* * * * * *", "0 0 31 2 *", "* nope * * *"):

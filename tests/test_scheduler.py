@@ -18,6 +18,7 @@ from stepbot.tools import ToolRegistry
 
 class SchedulerTests(unittest.TestCase):
     def test_terminal_creates_completes_and_cancels_without_model(self) -> None:
+        """通过普通终端完成提醒创建、触发与取消，并确认没有调用模型。"""
         scheduler = Scheduler()
         recurring_store = Mock()
         recurring_store.earliest.return_value = None
@@ -29,6 +30,7 @@ class SchedulerTests(unittest.TestCase):
         ))
 
         def read_input(_prompt):
+            """按预定顺序提供终端命令，查询前等测试提醒触发。"""
             command = next(commands)
             if command == "/schedule show 2":
                 timeout = monotonic() + 5
@@ -62,6 +64,7 @@ class SchedulerTests(unittest.TestCase):
             scheduler.cancel(2)
 
     def test_scheduler_rejects_invalid_delays_ids_and_empty_messages(self) -> None:
+        """验证无效延迟、编号和空提醒内容都能得到错误提示。"""
         scheduler = Scheduler()
         self.assertIsNone(parse_schedule_command("/scheduler"))
         for command in ("/schedule add 0 内容", "/schedule add 999999999 内容", "/schedule add 5", "/schedule show x"):

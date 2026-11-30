@@ -17,6 +17,7 @@ from stepbot.tools import ToolRegistry
 
 class RetrievalTests(unittest.TestCase):
     def setUp(self) -> None:
+        """准备隔离的 SQLite 测试数据库和文档索引工作区。"""
         temporary = self.enterContext(TemporaryDirectory())
         self.workspace = Path(temporary).resolve()
         self.database = self.workspace / "index.sqlite"
@@ -29,6 +30,7 @@ class RetrievalTests(unittest.TestCase):
             with closing(connection.cursor()) as cursor:
                 class Cursor:
                     def execute(self, sql, params=()):
+                        """将文档索引存储使用的建表及占位语法转成 SQLite 语法。"""
                         if sql.lstrip().startswith("CREATE TABLE IF NOT EXISTS stepbot_documents"):
                             sql = (
                                 "CREATE TABLE IF NOT EXISTS stepbot_documents ("
@@ -40,17 +42,21 @@ class RetrievalTests(unittest.TestCase):
 
                     @property
                     def rowcount(self):
+                        """返回上一次文档索引更新影响的行数。"""
                         return cursor.rowcount
 
                     def fetchone(self):
+                        """读取一条文档索引查询结果。"""
                         return cursor.fetchone()
 
                     def __iter__(self):
+                        """逐行读取文档索引查询结果。"""
                         return iter(cursor)
 
                 yield Cursor()
 
     def test_chunk_preserves_line_numbers_and_bounds(self) -> None:
+        """验证切分后的片段长度及原文行号保持正确。"""
         chunks = split_document("第一行\n" + "长" * (CHUNK_CHARACTERS + 4) + "\n第三行")
         self.assertEqual(chunks[0].start_line, 1)
         self.assertEqual(chunks[1].start_line, 2)
@@ -58,6 +64,7 @@ class RetrievalTests(unittest.TestCase):
         self.assertTrue(all(len(chunk.text) <= CHUNK_CHARACTERS for chunk in chunks))
 
     def test_matches_chinese_and_english_and_orders_relevant_first(self) -> None:
+        """验证中英文关键词匹配，并把相关程度更高的片段排在前面。"""
         matches = [
             Match("unrelated.txt", split_document("Battery charger")[0]),
             Match("guide.md", split_document("墨鱼灯的电池每 90 天更换。 Battery interval: 90 days.")[0]),
@@ -67,6 +74,7 @@ class RetrievalTests(unittest.TestCase):
         self.assertEqual(rank_matches("What is the", matches), [])
 
     def test_reimport_replaces_snapshot_and_workspaces_are_separate(self) -> None:
+        """验证重新导入会替换文档快照，工作区之间相互隔离。"""
         index = DocumentIndex(self.open_cursor, self.workspace)
         document_id, _ = index.import_document("manual.txt", "旧投影装置 使用说明")
         self.assertEqual(index.import_document("manual.txt", "绿松石指南 使用说明")[0], document_id)
@@ -80,6 +88,7 @@ class RetrievalTests(unittest.TestCase):
         self.assertFalse(reopened.search("绿松石"))
 
     def test_commands_import_cite_and_delete_index_without_deleting_file(self) -> None:
+        """验证导入、带引用问答和删除索引，源文件仍可读取。"""
         source = self.workspace / "demo guide.md"
         source.write_text("墨鱼灯维护\n电池每 90 天更换。", encoding="utf-8")
         calls = []
@@ -87,14 +96,17 @@ class RetrievalTests(unittest.TestCase):
 
         class Model:
             def stream_reply(self, messages, **options):
+                """记录发给测试模型的检索上下文，并返回预定的回答。"""
                 calls.append(list(messages))
                 yield "电池每 90 天更换。[1]"
 
         class Sessions:
             def create(self):
+                """返回用于文档问答测试的会话 ID。"""
                 return "session"
 
             def append_turn(self, *turn):
+                """提供测试会话的写入替身，让测试专注于文档片段和引用。"""
                 saved_turns.append(turn)
 
         chat = Conversation(

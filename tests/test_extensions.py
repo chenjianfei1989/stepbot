@@ -17,6 +17,7 @@ from stepbot.tools import ToolRegistry
 
 class ExtensionTests(unittest.TestCase):
     def test_bundled_extension_uses_approval_and_returns_result_to_model(self) -> None:
+        """验证内置扩展工具先请求审批，再把执行结果交回模型。"""
         workspace = Path(__file__).resolve().parents[1]
         with (
             patch("stepbot.tools.workspace.WORKSPACE_ROOT", workspace),
@@ -39,6 +40,7 @@ class ExtensionTests(unittest.TestCase):
         model = Mock()
 
         def reply(messages, **options):
+            """先发出扩展工具调用，再根据工具结果构造测试回复。"""
             requests.append(list(messages))
             yield call if len(requests) == 1 else "11 个字符，2 个词。"
 
@@ -52,6 +54,7 @@ class ExtensionTests(unittest.TestCase):
         self.assertFalse(payload["external_content"]["trusted"])
 
     def test_disabled_invalid_and_missing_extensions(self) -> None:
+        """验证禁用、名称非法和缺少注册入口等配置都按规定处理。"""
         with patch("stepbot.tools.setup.read_settings", return_value=TOOL_DEFAULTS):
             self.assertRegex(ToolRegistry.from_env().status(240), r"(?m)^已停用 +│ .*Python 扩展")
         with TemporaryDirectory() as directory:
@@ -71,6 +74,7 @@ class ExtensionTests(unittest.TestCase):
                 load_extensions(workspace, "broken")
 
     def test_event_only_extension_logs_turn_and_tool_without_message_content(self) -> None:
+        """验证只订阅事件的扩展能记录会话和工具元数据。"""
         source_root = Path(__file__).resolve().parents[1]
         with TemporaryDirectory() as directory:
             workspace = Path(directory)
@@ -92,6 +96,7 @@ class ExtensionTests(unittest.TestCase):
             sessions.create.return_value = "event-demo"
 
             def reply(messages, **options):
+                """按顺序发出一次工具请求和最终测试回复。"""
                 yield calls.pop(0) if calls else "回复正文标记"
 
             model.stream_reply.side_effect = reply
@@ -108,6 +113,7 @@ class ExtensionTests(unittest.TestCase):
                 self.assertNotIn(private_text, log)
 
     def test_callback_failure_does_not_block_next_subscriber(self) -> None:
+        """验证前一个事件订阅回调抛出异常后，后续回调仍可收到事件。"""
         recorder = Mock()
         failing = Mock(side_effect=RuntimeError)
         registry = ToolRegistry(subscriptions=(

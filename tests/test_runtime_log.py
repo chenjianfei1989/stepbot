@@ -23,6 +23,7 @@ from stepbot.tools.types import ToolContext
 
 
 def model_response(message):
+    """用给定响应消息构造可供 HTTP 客户端读取的测试响应。"""
     response = io.BytesIO(json.dumps({"choices": [{"message": message}]}).encode())
     response.headers = Message()
     response.headers["Content-Type"] = "application/json"
@@ -31,6 +32,7 @@ def model_response(message):
 
 class RuntimeLogTests(unittest.TestCase):
     def setUp(self):
+        """将运行日志指向临时文件，并准备测试模型客户端。"""
         workspace = Path(self.enterContext(TemporaryDirectory()))
         self.path = workspace / "runtime.jsonl"
         self.enterContext(patch("stepbot.logs.runtime_log.RUNTIME_LOG", self.path))
@@ -38,6 +40,7 @@ class RuntimeLogTests(unittest.TestCase):
         self.model = ModelClient("https://private-endpoint.invalid", "private-model", "private-api-key")
 
     def test_cli_finds_the_model_and_tool_in_one_trace_without_payloads(self):
+        """验证终端能查到同一追踪中的模型与工具事件，且日志不含请求正文。"""
         model_call = {"id": "private-call-id", "function": {
             "name": "calculator",
             "arguments": '{"left":"4217","right":"1","operation":"add"}',
@@ -71,6 +74,7 @@ class RuntimeLogTests(unittest.TestCase):
         self.assertEqual([json.loads(line) for line in output.getvalue().splitlines()], records)
 
     def test_task_failure_logs_status_and_associates_the_model_request(self):
+        """验证后台模型失败时写入失败状态，并把模型请求关联到任务。"""
         store = Mock()
         store.add.return_value = 41
         queue = TaskQueue(store, self.model, "default")
@@ -85,7 +89,9 @@ class RuntimeLogTests(unittest.TestCase):
         self.assertNotIn("private-", self.path.read_text(encoding="utf-8"))
 
     def test_parallel_workers_inherit_the_delegating_operation_context(self):
+        """验证并行子线程能够继承发起委派的追踪上下文。"""
         def run(_context):
+            """在子线程中写入一次模拟模型请求记录。"""
             with log_operation("model_request"):
                 return {"agent": "math", "reply": "完成"}
 
@@ -99,6 +105,7 @@ class RuntimeLogTests(unittest.TestCase):
         self.assertEqual(second["parent_id"], parent["id"])
 
     def test_logging_unavailable_does_not_fail_a_model_request(self):
+        """验证日志路径无法写入时，模型请求仍能获得回复。"""
         self.path.mkdir()
         with patch("stepbot.model.urlopen", return_value=model_response({"content": "回复"})):
             self.assertEqual(list(self.model.stream_reply([])), ["回复"])

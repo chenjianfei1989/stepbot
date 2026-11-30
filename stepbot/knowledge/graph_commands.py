@@ -22,6 +22,7 @@ def parse_graph_command(command: str) -> str | None:
 
 
 def _format_edge(edge: Edge) -> str:
+    """将一条有向关系格式化为终端显示的文字。"""
     return terminal_text(f"{edge.source} ─[{edge.relation}]→ {edge.target}")
 
 

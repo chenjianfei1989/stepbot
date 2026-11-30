@@ -15,6 +15,7 @@ from stepbot.tools import ToolRegistry
 
 class GraphTests(unittest.TestCase):
     def setUp(self) -> None:
+        """创建隔离的 SQLite 测试数据库，模拟图谱的持久化存储。"""
         temporary = self.enterContext(TemporaryDirectory())
         self.workspace = Path(temporary).resolve()
         self.database = self.workspace / "graph.sqlite"
@@ -26,6 +27,7 @@ class GraphTests(unittest.TestCase):
             with closing(connection.cursor()) as cursor:
                 class Cursor:
                     def execute(self, sql, params=()):
+                        """将图谱存储发出的建表和参数占位语句转换成 SQLite 可执行的形式。"""
                         if sql.lstrip().startswith("CREATE TABLE IF NOT EXISTS stepbot_graph_edges"):
                             sql = (
                                 "CREATE TABLE IF NOT EXISTS stepbot_graph_edges (workspace_key BLOB, "
@@ -37,14 +39,17 @@ class GraphTests(unittest.TestCase):
 
                     @property
                     def rowcount(self):
+                        """返回上一次 SQL 修改的行数。"""
                         return cursor.rowcount
 
                     def __iter__(self):
+                        """逐行读取图谱查询结果。"""
                         return iter(cursor)
 
                 yield Cursor()
 
     def test_breadth_first_search_finds_shortest_directed_path_through_cycle(self) -> None:
+        """验证含环的有向图也能找到边数最少的路径。"""
         first = Edge("项目", "使用", "短路径")
         second = Edge("短路径", "连接", "数据库")
         edges = [
@@ -57,6 +62,7 @@ class GraphTests(unittest.TestCase):
         self.assertIsNone(find_shortest_path(edges, "未知", "未知"))
 
     def test_stores_typed_edges_and_isolates_workspaces(self) -> None:
+        """验证关系类型可保存，查询按工作区隔离。"""
         store = GraphStore(self.open_cursor, self.workspace)
         first = Edge("项目", "使用", "服务")
         alternative = Edge("项目", "维护", "服务")
@@ -74,6 +80,7 @@ class GraphTests(unittest.TestCase):
         self.assertIsNone(reopened.shortest_path("项目", "数据库"))
 
     def test_local_commands_allow_quoted_names_and_reject_bad_input(self) -> None:
+        """验证关系命令支持带空格的引号参数，并拒绝无效输入。"""
         self.assertIsNone(parse_graph_command("/graphical"))
         self.assertEqual(parse_graph_command("/graph"), "")
         store = GraphStore(self.open_cursor, self.workspace)
@@ -83,10 +90,12 @@ class GraphTests(unittest.TestCase):
 
         class Sessions:
             def create(self):
+                """返回图谱对话测试使用的会话 ID。"""
                 return "fixture"
 
         class Model:
             def stream_reply(self, *args, **kwargs):
+                """给当前对话提供固定的模型回复。"""
                 raise AssertionError("图谱管理命令必须在本地处理。")
 
         conversation = Conversation(Model(), Sessions(), None, ToolRegistry(), graph=store)

@@ -41,6 +41,7 @@ class ToolRegistry:
         subscriptions: tuple[EventSubscription, ...] = (),
         services: tuple[ServiceRegistration, ...] = (),
     ) -> None:
+        """注册工具、审批要求和扩展钩子，按权限加入脚本工具。"""
         self._tools = {tool.name: tool for tool in tools}
         self._ask_tools = set(ask_tools)
         self._subscriptions = subscriptions
@@ -88,6 +89,7 @@ class ToolRegistry:
     def _run_script(self, arguments: dict[str, object], context: ToolContext) -> str:
         """脚本只负责组合参数，子调用经过工具注册表的权限检查。"""
         def run_step(name: str, parameters: dict[str, object]) -> dict[str, str]:
+            """将脚本中的单步参数交回注册表，并沿用当前审批和中止回调。"""
             if context.check_cancelled is not None:
                 context.check_cancelled()
             call: ToolCall = {
@@ -238,6 +240,7 @@ class ToolRegistry:
         external_warning: bool,
         on_activity: Callable[[ToolActivity], None] | None,
     ) -> dict[str, str]:
+        """解析工具参数，完成权限与确认检查，再调用工具处理函数。"""
         if tool is None:
             return {"error": "该工具未注册或未启用。"}
         if len(raw_arguments) > tool.max_argument_chars:
@@ -254,12 +257,14 @@ class ToolRegistry:
                 return {"error": APPROVAL_REQUIRED}
             if external_warning:
                 def approve_with_notice(proposal: ToolProposal) -> bool:
+                    """在工具的原有预览上加入外部内容提醒，再交给终端审批。"""
                     return approve_tool(replace(
                         proposal, preview_text=f"{EXTERNAL_APPROVAL_NOTICE}\n{proposal.preview_text}"
                     ))
                 approval = approve_with_notice
         try:
             def report_progress(message: str) -> None:
+                """把工具进度包装成可由终端显示的活动事件。"""
                 if on_activity is not None:
                     on_activity(ToolActivity(tool.name, {"progress": message}))
 
