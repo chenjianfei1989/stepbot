@@ -77,32 +77,41 @@ def main() -> int:
             return run_worker(workspace.WORKSPACE_ROOT, recurring, task_queue)
 
         prompt_sections = load_prompt_pack(workspace.WORKSPACE_ROOT)
+        # 按指定配置初始化模型客户端，并加载该配置启用的工具。
         model = ModelClient.from_env(args.profile)
         tools = ToolRegistry.from_env(args.profile)
+        # 初始化会话存储，并复用其 MySQL 连接配置来访问长期记忆和文档索引。
         sessions = SessionStore()
         memories = MemoryStore(sessions.cursor)
         documents = DocumentIndex(sessions.cursor, workspace.WORKSPACE_ROOT)
+        # 初始化当前工作区的关系图谱，用于存储和查询实体之间的关系。
         graph = GraphStore(sessions.cursor, workspace.WORKSPACE_ROOT)
+        # 准备一次性提醒调度器，交互模式还需要加载重复提醒和后台任务。
         scheduler = Scheduler()
         recurring = task_queue = None
         if question is None:
             recurring, task_queue = _load_background_jobs(sessions, model, args.profile)
+        # 组装对话所需的依赖，并根据 --resume 决定是否恢复已有会话。
         conversation = Conversation(
             model, sessions, args.resume, tools, memories=memories, documents=documents, graph=graph,
             skills=LocalSkills(workspace.WORKSPACE_ROOT),
             prompt_sections=prompt_sections,
             scheduler=scheduler, recurring=recurring, task_queue=task_queue,
         )
+        # 在对话期间运行扩展注册的服务，退出时由上下文管理器清理。
         with run_services(tools.extension_services):
             if question is not None:
                 return run_once(conversation, question, tools_enabled=tools.enabled)
+            # 能走到这里的是交互模式，重复提醒和后台任务队列应该已经初始化。
             assert recurring is not None and task_queue is not None
+            # 进入交互模式前启动提醒和后台任务，退出时一并停止。
             with run_background_jobs(recurring, task_queue), scheduler.running():
                 if args.tui:
                     from .tui import ChatApp
 
                     ChatApp(conversation, args.profile).run()
                     return 0
+                # 未传入 --tui 时，进入普通命令行对话。
                 return run_interactive(conversation, resumed=args.resume is not None)
     except (ConfigError, ModelError, SessionError) as error:
         print(f"StepBot：{error}", file=sys.stderr if args.worker or question is not None else sys.stdout)
