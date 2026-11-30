@@ -87,24 +87,31 @@ class Conversation:
 
     def local_data_command(self, command: str) -> Callable[[], str] | None:
         """识别在本地执行的管理命令，交给终端安排执行。"""
+        # 识别 /remember 和 /memory，用 partial 绑定参数，交给终端稍后执行。
         memory_request = parse_memory_command(command)
         if memory_request is not None:
             return partial(self.memory_command, *memory_request)
+        # /docs 的管理操作在本地处理，/docs ask 则交给对话流程做检索问答。
         document_request = parse_document_command(command)
         if document_request is not None and document_request[0] != "ask":
             return partial(self._manage_documents, *document_request)
+        # 识别 /graph，将关系图谱的操作参数绑定到处理函数。
         graph_request = parse_graph_command(command)
         if graph_request is not None:
             return partial(self._manage_graph, graph_request)
+        # 识别 /skills，使用当前会话的技能管理器处理技能命令。
         skill_request = parse_skills_command(command)
         if skill_request is not None and self._skills is not None:
             return partial(manage_skills, self._skills, skill_request)
+        # 调度器可用时处理 /schedule，传入一次性调度器和可选的重复调度器。
         schedule_request = parse_schedule_command(command)
         if schedule_request is not None and self._scheduler is not None:
             return partial(manage_schedule, self._scheduler, schedule_request, self._recurring)
+        # 后台任务队列可用时处理 /tasks，例如提交、查询或取消任务。
         task_request = parse_tasks_command(command)
         if task_request is not None and self._task_queue is not None:
             return partial(manage_tasks, self._task_queue, task_request)
+        # 没有可执行的本地管理命令，交回终端走后续流程。
         return None
 
     def _manage_graph(self, arguments: str) -> str:
