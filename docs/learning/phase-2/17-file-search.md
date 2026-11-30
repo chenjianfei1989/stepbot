@@ -2,6 +2,12 @@
 
 理解文件名筛选和文件内容搜索是两种不同的操作。
 
+## 跟做路线
+
+1. **开跑前**　先了解第 16 节的工作区路径。用确定存在的源码作为搜索对象。
+2. **读源码时**　搜索 `class Conversation`，再改成小写，对照文件过滤与字面匹配。
+3. **学完后**　能用返回的路径和行号打开原文，解释两次搜索为何不同。
+
 ## 本节讲解内容
 
 - `list_files` 用 `fnmatch` 筛选文件名，例如 `*.py`，`directory` 单独指定子目录。遍历跳过符号链接和目录联接。
@@ -88,4 +94,4 @@ assert [number for number, line in enumerate(lines, 1)
 - 正常搜索会返回 `stepbot/conversation/chat.py` 和 `class Conversation` 所在行。代码增加注释后行号可能变化，应以本次工具输出为准。
 - 小写关键词可能没有结果，因为匹配区分大小写。`truncated=true` 则表示结果到达限制，可以缩小目录或文件名范围。
 
-[返回学习目录](../README.md) · 功能提交 `73b5c40`
+[上一课](../phase-2/16-read-file.md) · [返回学习目录](../README.md) · [下一课](../phase-2/18-write-file.md) · 功能提交 `73b5c40`

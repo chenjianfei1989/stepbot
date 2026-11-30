@@ -2,6 +2,12 @@
 
 读懂一条终端问题如何变成 HTTP 请求，并识别配置错误与模型服务错误。
 
+## 跟做路线
+
+1. **开跑前**　先会读第 01 节的普通输入分支。本节替身练习无需账号，真实问答需要模型和 MySQL。
+2. **读源码时**　在 `ModelClient._stream_reply()` 中跟踪 `body → Request → urlopen`，只看方法、URL 与请求体。
+3. **学完后**　能说出 `model`、`messages` 如何进入请求，并指出缺少配置时在哪一步停止。
+
 ## 本节讲解内容
 
 - `ModelClient.from_env()` 是带 `@classmethod` 的具名构造入口，接收类自身 `cls`，可以对照 Java 的静态工厂方法。
@@ -17,7 +23,7 @@
 | 阅读顺序 | 关注的位置 | 源码 |
 | --- | --- | --- |
 | 1 | read_settings()，看配置覆盖顺序 | [config.py](../../../stepbot/config.py) |
-| 2 | ModelClient.from_env() 和 stream_reply()，看客户端怎样准备并发送请求 | [model.py](../../../stepbot/model.py) |
+| 2 | ModelClient.from_env() 和 _stream_reply()，看客户端怎样准备并发送请求 | [model.py](../../../stepbot/model.py) |
 | 3 | main()，看模型或配置错误怎样回到终端 | [app.py](../../../stepbot/cli/app.py) |
 
 ## 核心代码逐段讲解
@@ -84,26 +90,50 @@ request.add_unredirected_header("Authorization", f"Bearer {self._api_key}")
 
 ## 最小可运行示例
 
-将下方独立示例保存为 `demo_02.py`。在项目根目录用 `uv run python demo_02.py` 运行。
+在项目根目录把下面代码保存为 `demo_02.py`，运行 `uv run python -B demo_02.py`。测试替身用固定响应代替 `urlopen()`，调用的仍是项目里的 `ModelClient`。这里的 `example.invalid` 和 `test-key` 都是演示值。
 
 ```python
+import io
 import json
+from http.client import HTTPMessage
+from unittest.mock import patch
+
+from stepbot.model import ModelClient
 
 messages = [{"role": "user", "content": "你好"}]
-body = {"model": "demo-model", "messages": messages}
-data = json.dumps(body, ensure_ascii=False).encode("utf-8")
-assert json.loads(data)["messages"][0]["content"] == "你好"
+client = ModelClient("https://example.invalid/v1", "demo-model", "test-key")
+response = io.BytesIO(b'{"choices":[{"message":{"content":"TEST-OK"}}]}')
+response.headers = HTTPMessage()
+response.headers["Content-Type"] = "application/json"
+
+with (
+    patch("stepbot.model.urlopen", return_value=response) as send,
+    patch("stepbot.model.log_model_request"),
+    patch("stepbot.logs.runtime_log._write"),
+):
+    reply = "".join(client.stream_reply(messages))
+
+request = send.call_args.args[0]
+body = json.loads(request.data)
+print(request.get_method(), request.full_url)
+print(body["model"], body["messages"][0]["role"], body["messages"][0]["content"])
+print(reply)
 ```
 
-请求数据是 UTF-8 字节，解码后能取回原始中文内容。
+```text
+POST https://example.invalid/v1/chat/completions
+demo-model user 你好
+TEST-OK
+```
+
+第一行来自真正构造的 `Request`。第二行是请求体里选出的三个字段，第三行来自固定响应。把 `你好` 改成 `第二次练习`，再跑一次，预期只有第二行的消息内容改变。
 
 ## StepBot 动手练习与参考答案
 
-完成 `.env` 的模型与 MySQL 配置后，运行 `uv run python main.py --once "请只回复 TEST-OK"`。对照源码找出构造请求体、发送请求、解析回复的三个位置。
+1. 在 [model.py](../../../stepbot/model.py) 中找到 `ModelClient._stream_reply()`。在 `urlopen()` 那行设置断点，用 IDE 调试 `demo_02.py`，分别查看 `body` 和 `request.data`。前者是字典，后者是经过 JSON 序列化并编码后的字节。
+2. 在同一方法中找到 JSON 响应的读取位置，沿 `choices[0].message.content` 找到 `TEST-OK` 的来源。流式响应的拆解留到第 06 节。
+3. 配好模型和 MySQL 后，在 PowerShell 运行 `uv run python main.py --once "请只回复 TEST-OK"`。实际文本由服务生成，可以对照终端是否收到回复。缺配置时，先在 `from_env()` 核对缺失项；HTTP 错误发生在进入请求发送之后。
 
-**参考答案**
+**参考答案**　`model` 指定哪个模型，`messages` 装入本次对话。`from_env()` 能在发请求前发现缺项。`stream_reply()` 包裹运行日志并调用 `_stream_reply()`，请求体、发送和响应解析都在后者。
 
-- 模型地址、模型 ID 和密钥分别决定请求去哪、调用哪个模型、用什么身份访问。
-- 只有发出请求后才会遇到服务的 HTTP 错误。缺失配置可以在 `ModelClient.from_env()` 里提前发现。请求体是在 `stream_reply()` 中组装的。
-
-[返回学习目录](../README.md) · 功能提交 `8047bf4`
+[上一课](../phase-1/01-cli-loop.md) · [返回学习目录](../README.md) · [下一课](../phase-1/03-multi-turn.md) · 功能提交 `8047bf4`

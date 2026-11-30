@@ -2,6 +2,12 @@
 
 这节把 StepBot 打包成 Linux 镜像，在容器里用原来的命令行对话。重建后，用相同的配置目录和 MySQL 找回原会话。
 
+## 跟做路线
+
+1. **开跑前**　先做第 05 节的会话恢复。配置练习只需 Python；容器验收另需 Docker、MySQL 和模型。
+2. **读源码时**　分别标出镜像内代码、挂载目录配置和 MySQL 会话；用同一会话 ID 对照重建前后。
+3. **学完后**　本地能验证配置跨进程读写，真实验收要看到重建后的容器通过原 ID 恢复已有问答。
+
 ## 本节讲解内容
 
 - 区分镜像里的代码与运行依赖、宿主机挂载的配置与日志，以及 MySQL 的会话数据。
@@ -89,6 +95,14 @@ with TemporaryDirectory() as directory:
 2. 运行 `docker compose build` 和 `docker compose run --rm stepbot`。记下会话 ID，输入「我的测试名字是青藤七号」，收到回复后输入 `/exit`。
 3. 运行 `docker compose build --no-cache`，再用 `docker compose run --rm stepbot --resume $sessionId` 启动，其中 PowerShell 变量 `$sessionId` 是刚才的实际 ID。询问测试名字，预期可以得到「青藤七号」，宿主机上的配置文件和日志也仍可查看。
 
+做完后，用这三个观察值分别核对是否通过。
+
+| 验证对象 | 通过时看到什么 |
+| --- | --- |
+| 配置目录 | 两个 Python 进程解析同一个目录，第二个输出 `kept-after-restart` |
+| 容器挂载 | 退出并重新运行容器后，宿主机挂载目录仍能看到配置和新写入的日志 |
+| MySQL 会话 | 用容器重建前记下的会话 ID 恢复，使用原会话 ID 启动后，再问测试名字，回复能引用之前保存的「青藤七号」 |
+
 Compose 配置、跨进程持久化与本地 MySQL 会话恢复已有验证。实际 Docker 镜像构建和容器重建仍待验收，进度见 [开发计划](../../../PLAN.md)。
 
-[返回学习目录](../README.md) · 功能提交 `31077f8`
+[上一课](../phase-7/56-local-worker-lifecycle.md) · [返回学习目录](../README.md) · 功能提交 `31077f8`

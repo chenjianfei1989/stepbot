@@ -2,6 +2,12 @@
 
 你对 StepBot 说「我的测试名字是青藤七号」，接着问「我刚才说的名字是什么？」。要回答第二条问题，模型需要同时收到前一轮问答和这次追问。本节从这两次输入出发，看 StepBot 怎样组织消息、发起请求并保存新的一轮。
 
+## 跟做路线
+
+1. **开跑前**　先看第 02 节的 `messages`。可以用本节替身观察两轮请求，或准备模型和 MySQL 后调试真实会话。
+2. **读源码时**　在 `Conversation.answer()` 观察组装好的 `messages`，再在 `_save_turn()` 对照保存前后的 `self.history`。
+3. **学完后**　能解释第二轮的三个聊天角色从哪里来，以及第二轮保存失败为何不会进入下一次请求。
+
 ## 本节讲解内容
 
 - 用 `TypedDict` 和 `Literal` 表达一条消息的结构。
@@ -93,55 +99,55 @@ Java 里的 `Map<String, String>` 能表达键和值都是字符串。`TypedDict
 
 ## 最小可运行示例
 
-把下面代码保存成 `demo_multi_turn.py`，运行 `uv run python demo_multi_turn.py`。这个例子只用 Python 标准库。
+把下面代码保存在项目根目录的 `demo_multi_turn.py`，运行 `uv run python -B demo_multi_turn.py`。这里使用真实的 `Conversation`，模型每次返回固定文字，数据库用 `Mock` 记录写入。用第 02 节刚认识的 `messages` 验证多轮，无需账号和数据库。
 
 ```python
-from typing import Literal, TypedDict
+from unittest.mock import Mock, patch
+
+from stepbot.conversation.chat import Conversation
+from stepbot.tools import ToolRegistry
+
+def fixed_reply(*args, **kwargs):
+    # 每次请求都得到一个可关闭的新生成器。
+    yield "收到"
 
 
-class ChatMessage(TypedDict):
-    role: Literal["user", "assistant"]
-    content: str
+model = Mock()
+model.stream_reply.side_effect = fixed_reply
+sessions = Mock()
+sessions.create.return_value = "0" * 32
+chat = Conversation(model, sessions, None, ToolRegistry())
 
+with patch("stepbot.logs.runtime_log._write"):
+    chat.answer("我的测试名字是青藤七号")
+    chat.answer("我刚才说的测试名字是什么？")
 
-history: list[ChatMessage] = [
-    {"role": "user", "content": "我的测试名字是青藤七号"},
-    {"role": "assistant", "content": "收到"},
-]
-question: ChatMessage = {"role": "user", "content": "我的测试名字是什么？"}
-request = [*history, question]
+for call in model.stream_reply.call_args_list:
+    messages = call.args[0]
+    print([message["role"] for message in messages])
+    print([message["content"] for message in messages])
 
-print(len(history), len(request))
-print(request is history, request[0] is history[0])
-
-request[0]["content"] = "修改了已有消息"
-print(history[0]["content"])
-
-reply: ChatMessage = {"role": "assistant", "content": "青藤七号"}
-history.extend((question, reply))
-print(len(history), len(history) // 2)
+print("保存轮次", [call.args[1] for call in sessions.append_turn.call_args_list])
+print("保存后的内存消息数", len(chat.history))
 ```
-
-运行后会看到这四行输出。
 
 ```text
-2 3
-False True
-修改了已有消息
-4 2
+['user']
+['我的测试名字是青藤七号']
+['user', 'assistant', 'user']
+['我的测试名字是青藤七号', '收到', '我刚才说的测试名字是什么？']
+保存轮次 [1, 2]
+保存后的内存消息数 4
 ```
 
-`is` 判断是否为同一个对象，可以类比 Java 对两个引用使用 `==`。看到 `False True`，就能判断外层列表是新的，第一条消息字典是共享的。示例特意修改这个字典来观察现象。
+第二次的请求列表有三条消息，最后一条来自当前输入。第二轮保存后，内存历史有四条消息，因为这一轮的回复也已加入。
 
 ## StepBot 动手练习与参考答案
 
-1. 启动一个新会话。运行 `uv run python main.py`，输入「我这次的测试名字是青藤七号，请只回复收到」。
-2. 在同一会话里再输入「我刚才说的测试名字是什么？」。如果用 IDEA 调试，可以在 `messages = ...` 后的第一条语句设置断点，检查局部变量 `messages` 中的三条消息。
-3. 思考如果第二轮数据库保存失败，下一次请求里会包含第二轮的输入和回复吗？回看 `append_turn()` 和 `extend()` 的执行顺序。
+1. 在 [chat.py](../../../stepbot/conversation/chat.py) 的 `Conversation.answer()` 里找 `messages` 的赋值。用 IDE 调试上面的文件，在赋值完成后查看第二次调用的 `messages`。
+2. 再到 `_save_turn()`，比较 `append_turn()` 前后，以及 `self.history.extend(...)` 前后的消息数量。假设 `append_turn()` 抛出异常，沿执行顺序推断下一次请求会带哪几条历史。
+3. 配好模型和 MySQL 后，可在普通终端做同样的两轮练习，确认能追问测试名字。真实环境如启用了系统提示，列表开头还可能有一条 `system` 消息，三条聊天消息的相对顺序保持一致。
 
-**参考答案**
+**参考答案**　第一次只发送用户消息。第二次先带上第一轮保存的用户消息和助手回复，再追加当前问题。如果第二轮写库失败，代码在 `extend()` 前退出，内存仍只保留第一轮。
 
-- 第二轮请求应按 `user → assistant → user` 排列。即使第一条助手回复只写了「收到」，测试名字仍在第一条用户消息里。
-- 没有进行裁剪时，第二轮保存成功之后，内存历史从两条消息增到四条。如果保存失败，内存仍只有第一轮，下次请求从第一轮继续。
-
-[返回学习目录](../README.md) · 功能提交 `b20730d`
+[上一课](../phase-1/02-model-request.md) · [返回学习目录](../README.md) · [下一课](../phase-1/04-new-session.md) · 功能提交 `b20730d`

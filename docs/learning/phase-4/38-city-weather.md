@@ -1,5 +1,11 @@
 # 第 38 节 按城市查询当前天气
 
+## 跟做路线
+
+1. **开跑前**　没网络时先跑文末固定响应测试。联调时启用天气工具并准备可用模型。
+2. **读源码时**　把工具里取到的地点、坐标、单位对应到两次上游查询。
+3. **学完后**　能区分查错地点与正常气温变化，并依据工具活动核对来源。
+
 ## 本节讲解内容
 
 - 用 `get_weather` 查询当前天气，查看匹配地点和数据时间。
@@ -48,4 +54,4 @@ if latitude is None or longitude is None or not (-90 <= latitude <= 90 and -180 
 uv run python -B -m unittest discover -s tests -p test_weather.py
 ```
 
-[返回学习目录](../README.md) · 功能提交 `cdc1c2c`
+[上一课](../phase-4/37-local-audio-transcription.md) · [返回学习目录](../README.md) · [下一课](../phase-5/39-local-skills.md) · 功能提交 `cdc1c2c`

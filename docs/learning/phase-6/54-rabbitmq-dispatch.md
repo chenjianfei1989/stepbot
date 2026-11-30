@@ -2,6 +2,12 @@
 
 同一个 `/tasks submit` 可以走 MySQL 或 RabbitMQ 派发。切换后，已有任务仍用原来的 `T` 编号查询。
 
+## 跟做路线
+
+1. **开跑前**　先做第 49 节。验证票据只需 RabbitMQ 可选依赖；真实联调还需要 RabbitMQ 和 MySQL。
+2. **读源码时**　从派发消息取出任务编号，再看数据库何时领取及保存结果。
+3. **学完后**　能解释消息队列传的是什么，并区分模拟票据测试与真实代理联调的证据。
+
 ## 本节讲解内容
 
 - 对照默认 MySQL 队列和 RabbitMQ 派发，看清可替换的是哪一层。
@@ -71,4 +77,4 @@ uv run --extra rabbitmq python -m unittest discover -s tests -p test_rabbit_task
 
 第 54 节代码已实现，模拟派发和本地 MySQL 路径已验证。真实 RabbitMQ 联调仍待完成，验收状态以 [开发计划](../../../PLAN.md) 为准。
 
-[返回学习目录](../README.md) · 功能提交 `7b306c5`
+[上一课](../phase-6/53-parallel-delegation.md) · [返回学习目录](../README.md) · [下一课](../phase-7/55-structured-runtime-logs.md) · 功能提交 `7b306c5`

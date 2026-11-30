@@ -2,6 +2,12 @@
 
 看懂一轮问答如何保存成一条数据库记录，并按顺序恢复模型消息。
 
+## 跟做路线
+
+1. **开跑前**　先会从终端记下会话 ID。完整练习要使用可读写的测试 MySQL 和模型配置。
+2. **读源码时**　用同一个会话 ID 对照 `SessionStore.append_turn()` 写入的行和 `SessionStore.load()` 返回的消息。
+3. **学完后**　能解释为什么一行问答恢复成两条消息，以及两轮的顺序由什么决定。
+
 ## 本节讲解内容
 
 - `SessionStore` 把会话 ID 放在 `stepbot_sessions`，把一对用户和助手文本放在 `stepbot_turns`。会话 ID 与轮次组成联合主键，可防止覆盖相同轮次。
@@ -17,7 +23,8 @@
 | 阅读顺序 | 关注的位置 | 源码 |
 | --- | --- | --- |
 | 1 | SessionStore.cursor()，看连接和游标寿命 | [session.py](../../../stepbot/session.py) |
-| 2 | SessionStore.load() 和 append_turn()，看行与消息之间的转换 | [chat.py](../../../stepbot/conversation/chat.py) |
+| 2 | `SessionStore.load()` 和 `append_turn()`，看行与消息之间的转换 | [session.py](../../../stepbot/session.py) |
+| 3 | `Conversation._save_turn()`，看调用方什么时候写入并更新内存 | [chat.py](../../../stepbot/conversation/chat.py) |
 
 ## 核心代码逐段讲解
 
@@ -94,4 +101,4 @@ assert stream.closed
 - 恢复后，`load()` 按轮次拼回角色列表。第 1 轮的用户消息与助手消息排在第 2 轮之前。
 - 查询 `SHOW FULL COLUMNS FROM stepbot_turns` 可以看到中文列注释。表里一行对应一次完整问答，模型历史则每轮有两条消息。
 
-[返回学习目录](../README.md) · 功能提交 `f237c01`
+[上一课](../phase-1/04-new-session.md) · [返回学习目录](../README.md) · [下一课](../phase-1/06-streaming.md) · 功能提交 `f237c01`

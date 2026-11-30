@@ -2,6 +2,12 @@
 
 写一个能持续接受输入、遇到退出指令就结束的 Python 程序。
 
+## 跟做路线
+
+1. **开跑前**　只需 Python。运行本节回显程序时可完全离线。
+2. **读源码时**　在终端分别输入普通文本和带空格的退出命令，再对照当前代码中的 `input()`、`command = message.strip()` 和 `_show_reply()`。
+3. **学完后**　能指出哪条分支会调用模型，并解释普通输入的首尾空格为何保留。
+
 ## 本节讲解内容
 
 - `input()` 返回一行字符串并去掉行尾换行。`strip()` 还会去掉首尾空白，适合识别命令。要保留用户原文，单独计算命令值。
@@ -63,24 +69,50 @@ Java 用花括号框住代码块。Python 用冒号开始一个块，用缩进�
 
 ## 最小可运行示例
 
-将下方独立示例保存为 `demo_01.py`。在项目根目录用 `uv run python demo_01.py` 运行。
+在项目根目录把下面的代码保存为 `demo_01.py`。回到 PowerShell，运行 `python demo_01.py`。这个小程序沿用历史版本的输入、分支和回显，用第 01 节开头讲过的语法就能读完。
 
 ```python
-for message in ["你好", "第二条消息", " /exit ", "不会处理"]:
-    if message.strip() == "/exit":
+while True:
+    try:
+        message = input("你：")
+    except (EOFError, KeyboardInterrupt):
+        print()
         break
-    print(f"StepBot：{message}")
+
+    command = message.strip()
+    if command == "/exit":
+        break
+
+    print(f"StepBot：收到「{message}」")
+
+print("StepBot：再见！")
 ```
 
-打印前两条消息，随后退出循环。带空格的 `/exit` 也能识别。
+先输入两边各留一个空格的 ` hello `，再输入两边也各留一个空格的 ` /exit `。除输入提示外，程序应显示这两条输出。
+
+```text
+StepBot：收到「 hello 」
+StepBot：再见！
+```
+
+现在把 `print()` 中的 `{message}` 改成 `{command}`，重跑同样的输入。预期回显变成 `收到「hello」`，退出行为保持一致，因为判断始终使用 `command`。
 
 ## StepBot 动手练习与参考答案
 
-用 `git show 4ac7f90:main.py` 查看占位回复版。在临时文件里用 `input()` 替换练习里的固定消息，输入两条消息后再退出。想一想，为什么应该只对命令调用 `strip()`？
+先恢复 `{message}`，再拿同样的两条输入去读当前代码。用编辑器查找方法名即可，读到会话收到普通消息为止。
 
-**参考答案**
+```text
+main.py
+  -> cli/app.py 的 main()
+  -> cli/terminal.py 的 run_interactive()
+       普通输入 -> _show_reply() -> Conversation.answer()
+       /exit    -> break -> 告别语
+```
 
-- `strip()` 适合用来识别命令。把清理后的值覆盖给原变量，会丢掉普通消息原本的首尾空白。
-- `break` 跳出循环后还能执行告别语。若在这里直接 `return`，函数会立即结束。
+1. 在 [main.py](../../../main.py) 找到 `main` 的导入位置，再跳到 [app.py](../../../stepbot/cli/app.py) 中调用 `run_interactive()` 的分支。
+2. 在 [terminal.py](../../../stepbot/cli/terminal.py) 找到 `run_interactive()` 内的 `input("你：")`，分别用手指沿着 ` hello ` 和 ` /exit ` 往下跟。
+3. 在 `_show_reply()` 中找到 `conversation.answer(...)`。说明普通文本交给它的是哪个变量，退出命令又在哪一行结束本轮。
 
-[返回学习目录](../README.md) · 功能提交 `4ac7f90`
+**参考答案**　普通文本通过 `_show_reply(conversation, message)` 交给会话，`message` 仍有首尾空格。退出时使用处理后的 `command` 做比较，命中后执行 `break`，因此本轮在进入回复逻辑前就结束。
+
+[返回学习目录](../README.md) · [下一课](../phase-1/02-model-request.md) · 功能提交 `4ac7f90`

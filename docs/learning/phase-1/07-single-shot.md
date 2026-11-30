@@ -2,6 +2,12 @@
 
 把 StepBot 当作一个能放进命令管道的程序使用。
 
+## 跟做路线
+
+1. **开跑前**　先了解第 02 节的单轮请求。完整练习使用 PowerShell、模型和 MySQL。
+2. **读源码时**　分别从命令参数和管道送入问题，在 `read_once_question()` 对照取得的字符串。
+3. **学完后**　能指出两条输入路径汇合的位置、空输入行为与退出码。
+
 ## 本节讲解内容
 
 - `argparse` 读取命令行参数。`--once` 传入普通文本，`--once -` 则用 `sys.stdin.read()` 读取直到输入结束。
@@ -86,4 +92,4 @@ $LASTEXITCODE
 - 通过管道传两行中文时，`sys.stdin.read()` 读到 EOF，模型会收到一个含两行内容的问题。
 - 空白问题会在请求模型之前报错并返回状态码 2。可以检查 PowerShell 的 `$LASTEXITCODE`。
 
-[返回学习目录](../README.md) · 功能提交 `5c5a1ae`
+[上一课](../phase-1/06-streaming.md) · [返回学习目录](../README.md) · [下一课](../phase-1/08-config-wizard.md) · 功能提交 `5c5a1ae`

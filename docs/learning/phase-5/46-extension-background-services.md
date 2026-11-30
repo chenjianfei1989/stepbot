@@ -1,5 +1,11 @@
 # 第 46 节 随 StepBot 启停扩展后台服务
 
+## 跟做路线
+
+1. **开跑前**　先能运行普通会话；可以先跑服务生命周期测试。
+2. **读源码时**　跟踪启动、心跳和退出清理，比较立即退出与等待几秒退出时的日志。
+3. **学完后**　能指出代码如何请求线程停止并等待退出，且退出后本次运行不再写心跳。
+
 ## 本节讲解内容
 
 - 用 `register_services()` 注册服务工厂和生命周期。
@@ -52,4 +58,4 @@ Get-Content -Encoding UTF8 .stepbot-logs/extension-heartbeat.jsonl -Tail 3
 
 启动后立即输入 `/exit`。如果会话不到两秒，本次运行可能只有 `started` 和 `stopped`。退出后等待几秒再查看文件，本次线程已经停止，文件不会因本次运行继续新增心跳。
 
-[返回学习目录](../README.md) · 功能提交 `62c9b89`
+[上一课](../phase-5/45-extension-events.md) · [返回学习目录](../README.md) · [下一课](../phase-6/47-one-time-reminders.md) · 功能提交 `62c9b89`

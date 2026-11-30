@@ -1,5 +1,11 @@
 # 第 32 节 检索本地文档并引用来源
 
+## 跟做路线
+
+1. **开跑前**　真实检索问答需要模型和 MySQL。用本节临时文档；可先跑文末的检索测试。
+2. **读源码时**　跟一行文本走过导入、切段、检索和来源格式化，重导前后比较命中片段。
+3. **学完后**　能在回答和引用行号中核对 90 与 60，并解释索引快照何时更新。
+
 ## 本节讲解内容
 
 - 学会导入、查询和删除文档索引。
@@ -38,7 +44,35 @@ if found:
 
 ## 最小可运行示例
 
-在项目根目录用 PowerShell 新建一份演示文件并启动：
+### 先观察片段和引用
+
+在项目根目录将下面代码保存为 `demo_32.py`，运行 `uv run python -B demo_32.py`。示例直接用项目里的切段与排序函数，无需 MySQL 或模型配置。
+
+```python
+from stepbot.knowledge.retrieval.text import Match, rank_matches, split_document
+
+source = "phase4-rag-demo.md"
+original = "墨鱼灯的电池每 90 天更换一次。"
+edited = original.replace("90", "60")
+query = "墨鱼灯"
+
+for label, indexed_text in (("旧索引", original), ("重新导入", edited)):
+    chunks = split_document(indexed_text)
+    matches = rank_matches(query, (Match(source, chunk) for chunk in chunks))
+    match = matches[0]
+    print(label, match.chunk.text, match.citation)
+```
+
+```text
+旧索引 墨鱼灯的电池每 90 天更换一次。 phase4-rag-demo.md:L1-L1
+重新导入 墨鱼灯的电池每 60 天更换一次。 phase4-rag-demo.md:L1-L1
+```
+
+两条命中的引用都指向第 1 行，内容取决于传给切段函数的是哪一版正文。这个例子用两份字符串表示两次导入的快照。真实应用在 `DocumentIndex.import_document()` 写入片段，在 `DocumentIndex.search()` 把已存片段交给排序函数。
+
+### 再跑完整导入与问答
+
+配置好模型和 MySQL 后，在项目根目录用 PowerShell 新建一份演示文件并启动。
 
 ```powershell
 Set-Content -Encoding utf8 .\phase4-rag-demo.md '墨鱼灯的电池每 90 天更换一次。'
@@ -59,4 +93,4 @@ uv run python main.py
 
 把文件里的 90 改成 60，比较重新导入前后的回答。索引用导入时的快照，所以重导后检索结果才会更新。最后用 `/docs delete ID` 删除测试索引，源文件仍可打开。完整测试可运行 `uv run python -B -m unittest discover -s tests -p test_retrieval.py`。
 
-[返回学习目录](../README.md) · 功能提交 `92f2fe6`
+[上一课](../phase-4/31-manage-memory.md) · [返回学习目录](../README.md) · [下一课](../phase-4/33-knowledge-graph.md) · 功能提交 `92f2fe6`

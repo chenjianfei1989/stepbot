@@ -2,6 +2,12 @@
 
 一次问答可能先请求模型，再调用计算器，最后再次请求模型。给这三条记录同一个 `trace_id`，就能从日志里找出完整的调用过程。
 
+## 跟做路线
+
+1. **开跑前**　先会完成一轮普通问答。也可以用本节临时日志观察两层调用。
+2. **读源码时**　从一条 `tool_call` 的 `trace_id` 回查同轮模型请求和整轮结果。
+3. **学完后**　能用结构化字段关联同一轮事件，并区分一轮失败和某次工具调用失败。
+
 ## 本节讲解内容
 
 - 用 `--diagnose` 按会话、追踪、单次操作和后台任务 ID 查询日志。
@@ -86,4 +92,4 @@ with TemporaryDirectory() as directory:
 2. 找到一条 `tool_call` 的 `trace_id`，再用它查询。若模型发起一次计算器调用，结果通常包含「模型请求 → 计算器 → 模型请求」。检查 `tool` 是 `calculator`，以及 `status` 是否为 `completed`。
 3. 再提交一条后台问答，等结束后用 `uv run python main.py --diagnose T1` 查看实际编号。预期能把 `task_submitted`、`model_request` 和 `task_run` 对上。运行 `uv run python -m unittest discover -s tests -p test_runtime_log.py` 可用测试替身复现关联和正文排除验证。
 
-[返回学习目录](../README.md) · 功能提交 `d060de3`
+[上一课](../phase-6/54-rabbitmq-dispatch.md) · [返回学习目录](../README.md) · [下一课](../phase-7/56-local-worker-lifecycle.md) · 功能提交 `d060de3`

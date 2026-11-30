@@ -2,6 +2,12 @@
 
 把提醒做成每 5 秒一次，或者按 UTC cron 定时触发。退出后记录留在 MySQL，下次启动会继续处理。
 
+## 跟做路线
+
+1. **开跑前**　先做第 47 节。先用固定时间算周期，恢复练习需要 MySQL。
+2. **读源码时**　对照周期规则计算出的 `next_at` 与数据库更新条件，重启后再检查同一编号。
+3. **学完后**　能说明下一次触发时间怎样推进，以及重启后为何保留原计划编号。
+
 ## 本节讲解内容
 
 - 比较固定间隔和五字段 cron，理解 `next_time()` 为什么保留原定节拍。
@@ -67,4 +73,4 @@ print(next_time("cron", "* * * * *", now).strftime("%H:%M:%S"))
 2. 退出约 15 秒后，从原工作目录重新启动，用 `/schedule show R1` 查看实际编号对应的计划。在恢复时应能看到原计划，错过的触发不会逐条补跑。需要确定性观测可运行 `uv run python -m unittest discover -s tests -p test_recurring_schedule.py`。
 3. 五字段 `0 1 * * 1-5` 表示工作日 UTC 01:00，对应北京时间 09:00。观察完，可用 `/schedule cancel R1` 和实际的第二个编号停止测试计划。
 
-[返回学习目录](../README.md) · 功能提交 `bc5dfe7`
+[上一课](../phase-6/47-one-time-reminders.md) · [返回学习目录](../README.md) · [下一课](../phase-6/49-background-task-queue.md) · 功能提交 `bc5dfe7`

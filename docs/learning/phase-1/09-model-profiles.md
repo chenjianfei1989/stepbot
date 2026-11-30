@@ -2,6 +2,12 @@
 
 了解同一个程序如何为不同模型服务选择一套独立配置。
 
+## 跟做路线
+
+1. **开跑前**　先做第 08 节。先比较配置名，实际切换模型时才需要第二套有效配置。
+2. **读源码时**　在 `model_config_names()` 对照默认和 `work` 的配置名，再跟到客户端构造。
+3. **学完后**　能从 `--profile work` 解释这次请求为何读取另一套模型参数。
+
 ## 本节讲解内容
 
 - `model_config_names()` 根据配置名拼出三项环境变量。`default` 使用 `STEPBOT_API_BASE` 等原有名称。
@@ -87,4 +93,4 @@ assert work_key == "STEPBOT_PROFILE_WORK_API_KEY"
 - `work` 的密钥应放在 `STEPBOT_PROFILE_WORK_API_KEY`。省略参数才会选择默认配置。
 - 当只配了默认密钥却选择 `work`，程序会提示 `work` 对应的配置缺失。可以在请求前确定当前选用的是哪一组。
 
-[返回学习目录](../README.md) · 功能提交 `817e721`
+[上一课](../phase-1/08-config-wizard.md) · [返回学习目录](../README.md) · [下一课](../phase-1/10-terminal-ui.md) · 功能提交 `817e721`

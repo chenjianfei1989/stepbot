@@ -1,5 +1,11 @@
 # 第 42 节 通过标准输入输出调用本地 MCP
 
+## 跟做路线
+
+1. **开跑前**　先用本节的测试跑通本地子进程；需要 MCP 可选依赖，真实聊天另外需要模型和 MySQL。
+2. **读源码时**　从 `list_tools` 看工具名称何时出现，再沿注册表审批到实际 `call_tool`。
+3. **学完后**　能区分发现成功、调用获批及调用被拒三种状态，并核对批准返回词数 3。
+
 ## 本节讲解内容
 
 - 观察本地子进程提供的工具怎样出现在模型的工具列表里。
@@ -38,7 +44,17 @@ async with stdio_client(parameters, errlog=error_log) as (reader, writer):
 
 ## 最小可运行示例
 
-在 `.env` 设置 `STEPBOT_TOOL_MCP_LOCAL=ask`，然后运行：
+先从项目根目录运行以下测试。它用模拟模型驱动真实的本地 MCP 子进程。
+
+```powershell
+uv run --extra mcp python -B -m unittest discover -s tests -p test_local_mcp.py -v
+```
+
+预期两项测试通过。打开 [test_local_mcp.py](../../../tests/test_local_mcp.py)，先找断言中发现的工具名，再找发回模型的 `tool` 消息，核对其中的调用 ID 和词数。用[本地服务](../../../stepbot/mcp/demo_server.py)的 `word_count()` 对照结果来源。
+
+## StepBot 动手练习与参考答案
+
+如果已配好模型和 MySQL，在 `.env` 设置 `STEPBOT_TOOL_MCP_LOCAL=ask`，然后运行下面的命令。
 
 ```powershell
 uv run --extra mcp python main.py
@@ -46,10 +62,6 @@ uv run --extra mcp python main.py
 
 输入「请用本地 MCP 工具统计 `Python Java MCP` 有几个词」。确认提示出来后输入 `y`，工具结果应为 `{"word_count": 3}`。随后模型用这个结果回复。
 
-## StepBot 动手练习与参考答案
-
 再发同样的请求，在审批时输入 `n`。应看到用户拒绝的工具结果。即使模型仍然推断出答案是 3，拒绝提示也能说明这次没有实际执行工具。
 
-无需模型账号也可运行 `uv run --extra mcp python -B -m unittest discover -s tests -p test_local_mcp.py -v`。测试使用真实本地 MCP 子进程和模拟模型。
-
-[返回学习目录](../README.md) · 功能提交 `bf7b744`
+[上一课](../phase-5/41-prompt-packs.md) · [返回学习目录](../README.md) · [下一课](../phase-5/43-remote-mcp.md) · 功能提交 `bf7b744`

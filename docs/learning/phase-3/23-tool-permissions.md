@@ -2,6 +2,12 @@
 
 看懂一个工具从加入模型请求、到取得终端确认、再到执行的过程。
 
+## 跟做路线
+
+1. **开跑前**　先做第 12 节。先用本节本地示例比较批准与拒绝，再用真实会话验证三种设置。
+2. **读源码时**　对同一道题记录注册状态、是否确认、是否执行，然后在 `build_registry()` 与 `ToolRegistry.run()` 逐项对应。
+3. **学完后**　能解释三个配置分别在哪一步影响流程，以及同一个计算答案为何可以来自不同路径。
+
 ## 本节讲解内容
 
 - `allow`、`deny`、`ask` 如何影响工具注册与执行，旧版的 `true` 和 `false` 如何兼容。
@@ -49,6 +55,12 @@ def confirm_tool(proposal: ToolProposal) -> bool:
 ```
 
 后台把待确认对象放进队列，然后进入 `wait()`。主线程从队列取出对象，显示预览后调用 `respond(approved)`。`respond()` 先保存决定，再设置事件唤醒后台。普通终端只接受去掉空白且转换为小写后的 `y`。
+
+### 3. 把三种权限对回两个判断点
+
+1. 打开 [setup.py](../../../stepbot/tools/setup.py)，找到 `build_registry()` 里遍历工具组的循环。用 `deny` 时跳过 `add_tools()`。用 `allow` 或 `ask` 时工具都会加入列表，其中 `ask` 还会把工具名记入 `ask_tools`。
+2. 打开 [registry.py](../../../stepbot/tools/registry.py)，在 `ToolRegistry.run()` 中找到计算器执行前的 `_confirm_tool()`。把断点放在调用确认的位置和 `tool.handler()`，运行下面的本地示例。拒绝的那次应停在确认位置，批准的那次还会停在执行位置。
+3. 回到终端练习，再用 `allow` 对照。计算器会直接走到执行位置。用 `deny` 时先检查启动列表，计算器没有注册，模型收不到它的工具定义。
 
 ## Python 语法专题
 
@@ -114,4 +126,4 @@ print("拒绝和批准两条路径均已通过")
 
 看终端中是否出现「工具 calculator 已执行」来判断计算器是否运行。最终聊天回复可能在不同权限下都给出 `135`。如果想通过配置向导切换权限，退出聊天后在 PowerShell 运行 `python main.py --configure`。
 
-[返回学习目录](../README.md) · 功能提交 `6973883`
+[上一课](../phase-2/22-runtime-help.md) · [返回学习目录](../README.md) · [下一课](../phase-3/24-credential-vault.md) · 功能提交 `6973883`

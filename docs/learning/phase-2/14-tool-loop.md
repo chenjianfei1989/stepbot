@@ -2,6 +2,12 @@
 
 读懂模型请求、工具结果和下一次模型请求如何组成一个有上限的循环。
 
+## 跟做路线
+
+1. **开跑前**　先会看第 13 节的工具活动。离线示例验证消息关联，真实练习需要工具型模型。
+2. **读源码时**　在 `generate_reply()` 画出两次模型往返，给其中一条 `tool_call_id` 标出生成和回传的位置。
+3. **学完后**　能用活动记录核对 56、60、20 三个中间结果，并解释结果如何进入下一次请求。
+
 ## 本节讲解内容
 
 - 每次模型响应可以包含多项调用。当前版本按调用索引收集流式片段，再按顺序执行同批请求。
@@ -77,6 +83,49 @@ assert [message["tool_call_id"] for message in messages] == ["call-1", "call-2"]
 
 列表推导式按迭代顺序生成结果消息，ID 保留了调用与结果的对应关系。
 
+### 再跑一次项目自己的工具循环
+
+将下方代码保存为 `demo_tool_turn.py`，在项目根目录运行 `uv run python -B demo_tool_turn.py`。模型用两次固定回应起步，计算和结果回传使用项目源码。
+
+```python
+import json
+from unittest.mock import Mock, patch
+
+from stepbot.conversation.tool_turn import generate_reply
+from stepbot.tools import CALCULATOR, ToolRegistry
+
+model = Mock()
+call = {
+    "id": "call-1",
+    "type": "function",
+    "function": {
+        "name": "calculator",
+        "arguments": '{"operation":"multiply","left":"7","right":"8"}',
+    },
+}
+with patch(
+    "stepbot.conversation.tool_turn.read_model_reply",
+    side_effect=[("", [call]), ("算完了", [])],
+) as read_reply, patch("stepbot.logs.runtime_log._write"):
+    messages = [{"role": "user", "content": "请算 7×8"}]
+    reply = generate_reply(model, ToolRegistry(CALCULATOR), messages, session_id="demo")
+
+tool_request, tool_result = messages[-2:]
+print("模型请求次数", read_reply.call_count)
+print("调用 ID", tool_request["tool_calls"][0]["id"], tool_result["tool_call_id"])
+print("计算结果", json.loads(tool_result["content"])["result"])
+print("最终回复", reply)
+```
+
+```text
+模型请求次数 2
+调用 ID call-1 call-1
+计算结果 56
+最终回复 算完了
+```
+
+第一轮模拟模型返回调用，`generate_reply()` 才会执行计算器。在 [tool_turn.py](../../../stepbot/conversation/tool_turn.py) 的 `messages.append()` 两处下断点，观察请求工具的 `assistant` 消息和记载结果的 `tool` 消息依次加入。循环再次调用 `read_model_reply()` 时，两条消息已经在列表里。收到第二次回应且没有新调用，循环就返回最终文本。
+
 ## StepBot 动手练习与参考答案
 
 启用计算器，要求「分三次调用计算器，先算 7×8，给结果加 4，再除以 3」。对照终端活动确认是否实际执行三次，预期结果是 20。
@@ -86,4 +135,4 @@ assert [message["tool_call_id"] for message in messages] == ["call-1", "call-2"]
 - 三次计算的中间值应是 `56`、`60`、`20`。若模型直接推算，可能拿到正确结果但调用次数更少，练习时以工具活动为准。
 - 工具消息只服务本轮请求链。数据库保存的是当轮用户问题与最终回复，恢复旧会话时不会复原中间工具消息。
 
-[返回学习目录](../README.md) · 功能提交 `6185158`
+[上一课](../phase-2/13-tool-activity.md) · [返回学习目录](../README.md) · [下一课](../phase-2/15-datetime-wait.md) · 功能提交 `6185158`

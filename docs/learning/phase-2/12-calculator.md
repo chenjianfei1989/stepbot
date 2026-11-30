@@ -2,6 +2,12 @@
 
 从模型的工具请求追踪到 Python 函数，再跟踪结果怎样回到模型。
 
+## 跟做路线
+
+1. **开跑前**　先做本节本地例子。真实问答需模型支持工具调用，并启用计算器。
+2. **读源码时**　将一个合法的 `operation` 改成无效值，对照注册、参数解析和计算结果。
+3. **学完后**　能区分模型发来的参数、工具成功返回值和参数错误。
+
 ## 本节讲解内容
 
 - 工具定义通过 JSON Schema 描述参数和枚举。用户说「乘以」时，模型可以生成 `operation: multiply`，Python 通过 `OPERATIONS` 将它映射到 `operator.mul`。
@@ -87,4 +93,4 @@ assert ToolRegistry(CALCULATOR).run(call) == {"result": "2183"}
 - 中文映射发生在模型侧，StepBot 注册表接收到的是 `multiply`。直接把 `乘以` 写进参数不会匹配运算枚举。
 - 工具返回的 `2183` 落在 JSON 的 `result` 字段。会话按调用 ID 把结果交回模型，再由模型组织自然语言回答。
 
-[返回学习目录](../README.md) · 功能提交 `8eeb3ea`
+[上一课](../phase-1/11-cancel-turn.md) · [返回学习目录](../README.md) · [下一课](../phase-2/13-tool-activity.md) · 功能提交 `8eeb3ea`

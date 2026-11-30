@@ -1,5 +1,11 @@
 # 第 40 节 预览并安装已发布的 Skills
 
+## 跟做路线
+
+1. **开跑前**　先做第 39 节。先跑本节离线测试，真实安装练习使用空闲的测试技能名。
+2. **读源码时**　在预览、取消、确认三个时点观察技能列表和目标目录。
+3. **学完后**　能指出预览产生了什么状态，并核对取消后没有新增技能。
+
 ## 本节讲解内容
 
 - 从公开 HTTPS 原文链接获取单个 Markdown 技能。
@@ -58,4 +64,4 @@ uv run python -B -m unittest discover -s tests -p test_skills.py -k test_install
 
 用新名称 `demo-skill-cancel` 预览同一个链接，然后输入 `/skills cancel`，再输入 `/skills confirm`。终端应提示没有待确认的技能，列表里仍没有这个新名字。
 
-[返回学习目录](../README.md) · 功能提交 `7ea506c`
+[上一课](../phase-5/39-local-skills.md) · [返回学习目录](../README.md) · [下一课](../phase-5/41-prompt-packs.md) · 功能提交 `7ea506c`
