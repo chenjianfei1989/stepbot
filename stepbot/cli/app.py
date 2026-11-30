@@ -39,16 +39,21 @@ def _load_background_jobs(
 def main() -> int:
     """准备所需资源，然后进入用户选择的启动模式。"""
     args = parse_args()
+    # --diagnose 查看最近的运行日志，也可以按指定 ID 筛选。
     if args.diagnose is not None:
         return run_diagnostics(args.diagnose)
+    # --credentials 在指定配置中列出凭据名称，或录入模型密钥和 MySQL 密码。
     if args.credentials:
         return run_credentials(args.credentials, args.profile)
+    # --configure 在终端为指定配置创建或更新 .env 文件。
     if args.configure:
         return run_configuration(args.profile)
+    # --browser 启动所选浏览器，进入浏览器测试命令行。
     if args.browser:
         from ..browser.browser_demo import run_browser_demo
 
         return run_browser_demo(args.browser)
+    # --transcribe 在本机把音频转成文字，未指定模型目录时使用默认目录。
     if args.transcribe is not None:
         from ..audio import DEFAULT_MODEL_DIR, run_transcription
 
