@@ -70,6 +70,7 @@ def main() -> int:
             return 130
 
     try:
+        # 传入 --worker 时，常驻处理重复提醒和后台任务，无需等待用户输入。
         if args.worker:
             model = ModelClient.from_env(args.profile)
             recurring, task_queue = _load_background_jobs(SessionStore(), model, args.profile)
