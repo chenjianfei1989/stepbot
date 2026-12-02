@@ -72,18 +72,53 @@ uv run python main.py --diagnose
 
 `model-requests.jsonl` 可能包含聊天历史、记忆和文档片段，请把它留在本机。
 
-## 从哪里读代码
+## 目录结构
 
-一轮普通对话从 `main.py` 进入 CLI，由 `Conversation.answer()` 准备上下文并调用模型或工具，最后由 `SessionStore` 保存完整问答。
+项目从根目录的 [main.py](main.py) 启动。一轮普通对话从 CLI 进入 `Conversation.answer()`，在这里准备上下文并调用模型或工具，最后由 `SessionStore` 保存完整问答。
 
-| 入口或目录 | 负责什么 |
+### 根目录
+
+| 目录 | 放什么 |
 | --- | --- |
-| [main.py](main.py) · [stepbot/cli/](stepbot/cli/) | 配置、普通命令行、TUI、单次问答和常驻模式 |
-| [stepbot/conversation/](stepbot/conversation/) · [model.py](stepbot/model.py) | 对话上下文、提示词、工具循环和流式模型请求 |
-| [stepbot/tools/](stepbot/tools/) · [stepbot/agents/](stepbot/agents/) | 工具注册和审批、专用 Agent 和并行委派 |
-| [session.py](stepbot/session.py) · [stepbot/knowledge/](stepbot/knowledge/) | MySQL 会话、记忆、文档索引和关系图谱 |
-| [stepbot/scheduling/](stepbot/scheduling/) · [stepbot/tasks/](stepbot/tasks/) | 提醒、持久化后台问答和任务派发 |
-| [stepbot/logs/](stepbot/logs/) | 运行诊断与模型请求日志的实现 |
+| [stepbot/](stepbot/) | StepBot 的 Python 源码。 |
+| [tests/](tests/) | 用 `unittest` 运行的自动化测试。 |
+| [docs/](docs/) | 阶段开发文档、功能帮助和容器部署手册。`images/` 放调用图，`learning/` 放教程正文和七个阶段的分课讲义，第四阶段的截图随讲义存放。 |
+| [extensions/](extensions/) | 可被 StepBot 加载的 Python 扩展示例，例如事件日志、心跳服务和文本统计。 |
+| [prompts/](prompts/) | 可切换的提示词包，子目录各自包含 `pack.toml` 和提示词 Markdown。 |
+| [skills/](skills/) | 可被 StepBot 加载的本地技能，每个技能有自己的目录和 `SKILL.md`。 |
+
+### `stepbot/` 源码包
+
+| 子目录 | 负责什么 |
+| --- | --- |
+| [cli/](stepbot/cli/) | 解析启动参数，运行普通命令行、TUI、单次问答和常驻 Worker。 |
+| [conversation/](stepbot/conversation/) | 组织对话上下文和提示词，处理每轮回复以及工具调用循环。 |
+| [tools/](stepbot/tools/) | 注册工具，处理审批和执行状态，提供文件、计算、网页读取等内置工具。 |
+| [processes/](stepbot/processes/) | 启动和管理子进程，供 Shell 和 Python 执行工具使用。 |
+| [agents/](stepbot/agents/) | 把问题委派给专用 Agent，支持单个和并行委派。 |
+| [knowledge/](stepbot/knowledge/) | 管理长期记忆和关系图谱，下面的 [retrieval/](stepbot/knowledge/retrieval/) 负责建立本地文档索引和检索。 |
+| [browser/](stepbot/browser/) | 提供基于 Playwright 的浏览器演示和截图操作。 |
+| [skills/](stepbot/skills/) | 发现、读取和安装技能，处理 `/skills` 命令。 |
+| [extensions/](stepbot/extensions/) | 加载 Python 扩展，分发事件并管理扩展的后台服务。 |
+| [mcp/](stepbot/mcp/) | 连接本地和远程 MCP 服务，把 MCP 工具接入 StepBot，也包含本地演示服务。 |
+| [scheduling/](stepbot/scheduling/) | 管理一次性和重复提醒，计算触发时间并保存提醒状态。 |
+| [tasks/](stepbot/tasks/) | 管理可持久化的后台问答、Worker 执行和 RabbitMQ 派发。 |
+| [logs/](stepbot/logs/) | 记录运行事件和模型请求，供诊断命令使用。 |
+
+直接放在 `stepbot/` 里的 [model.py](stepbot/model.py) 负责调用模型，[session.py](stepbot/session.py) 负责把会话和问答保存到 MySQL。
+
+### 本地生成的目录
+
+| 目录 | 放什么 |
+| --- | --- |
+| `.venv/`、`__pycache__/` | Python 虚拟环境和解释器生成的字节码缓存。 |
+| `.stepbot-credentials/` | Windows 加密凭据。 |
+| `.stepbot-logs/` | 运行日志和模型请求日志。 |
+| `.stepbot-models/` | 本地音频转写使用的 Whisper 模型。 |
+| `.stepbot-runs/` | Python 执行工具使用的运行目录。 |
+| `.stepbot-container/` | 容器部署时挂载的本地配置和日志。 |
+| `output/playwright/` | 浏览器演示保存的截图。 |
+| `.idea/`、`.git/` | JetBrains IDE 项目配置和 Git 仓库元数据。 |
 
 ## 测试、部署与学习
 
